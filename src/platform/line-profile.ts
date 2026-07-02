@@ -24,6 +24,31 @@ async function fetchUserProfile(userId: string): Promise<{ displayName: string; 
     return { displayName: data.displayName, pictureUrl: data.pictureUrl };
 }
 
+/** Force-sync profile from LINE API.
+ *  - displayName "NONAME" → keep existing name
+ *  - pictureUrl undefined from API → clears picture (shows default avatar in flex)
+ */
+export async function forceSyncLineProfile(
+    user: UserState,
+    groupId: string,
+): Promise<'ok' | 'fail' | 'not_line'> {
+    if (user.platform !== 'LINE') return 'not_line';
+    try {
+        let profile = await fetchGroupMemberProfile(groupId, user.userId);
+        if (!profile) profile = await fetchUserProfile(user.userId);
+        if (!profile) return 'fail';
+
+        if (profile.displayName && profile.displayName !== 'NONAME') {
+            user.displayName = profile.displayName;
+        }
+        user.profilePictureUrl = profile.pictureUrl;
+        saveUser(user);
+        return 'ok';
+    } catch {
+        return 'fail';
+    }
+}
+
 export async function fetchAndSaveLineProfile(user: UserState, groupId: string): Promise<void> {
     try {
         let profile = await fetchGroupMemberProfile(groupId, user.userId);

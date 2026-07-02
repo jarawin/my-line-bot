@@ -286,6 +286,7 @@ export function confirmResetSystem(): CommandResult {
     SystemState.currentOdds = null;
     SystemState.roundsHistory = [];
     SystemState.viewingRoundId = null;
+    SystemState.recentJoins.clear();
 
     for (const user of SystemState.users.values()) {
         user.creditHold = 0;
@@ -435,18 +436,27 @@ export function cmdReverseRound(text: string): CommandResult {
     const roundRef = `#r${roundRow.id}`;
 
     const userReverseMap = new Map<string, number>();
+    let casinoProfit = 0;
     for (const bet of settledBets) {
         const user = SystemState.users.get(bet.user_id);
         if (!user) continue;
 
         if (bet.status === 'WON') {
-            user.credit -= bet.win_amount;
+            user.credit   -= bet.win_amount;
+            user.totalWin  = Math.max(0, user.totalWin - bet.win_amount);
+            casinoProfit  -= bet.win_amount;
             userReverseMap.set(bet.user_id, (userReverseMap.get(bet.user_id) ?? 0) - bet.win_amount);
         } else if (bet.status === 'LOST') {
-            user.credit += bet.loss_amount;
+            user.credit    += bet.loss_amount;
+            user.totalLoss  = Math.max(0, user.totalLoss - bet.loss_amount);
+            casinoProfit   += bet.loss_amount;
             userReverseMap.set(bet.user_id, (userReverseMap.get(bet.user_id) ?? 0) + bet.loss_amount);
         }
     }
+
+    // ย้อน stats ที่ถูกบวกตอน settle
+    if (casinoProfit >= 0) SystemState.stats.houseWin  = Math.max(0, SystemState.stats.houseWin  - casinoProfit);
+    else                   SystemState.stats.houseLoss = Math.max(0, SystemState.stats.houseLoss - (-casinoProfit));
     db.transaction(() => {
         for (const [userId, net] of userReverseMap) {
             const user = SystemState.users.get(userId);
@@ -477,6 +487,7 @@ export function cmdReverseRound(text: string): CommandResult {
         startedAt: roundRow.created_at,
         result: undefined,
     };
+    recalcRoundAgg();
 
     const resultText = roundRow.result === 'RED' ? 'แดงชนะ' : roundRow.result === 'BLUE' ? 'น้ำเงินชนะ' : 'เสมอ';
     const reverseBubble = generateReverseRoundBubble(roundRow.id, resultText);

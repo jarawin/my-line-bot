@@ -147,8 +147,8 @@ export interface ActiveCreditFlexResult {
     totalTurnover: number;
 }
 
-export function generateActiveCreditFlex(activeUsers: UserState[]): ActiveCreditFlexResult {
-    const compact = SystemState.acCompact;
+export function generateActiveCreditFlex(activeUsers: UserState[], compactOverride?: boolean): ActiveCreditFlexResult {
+    const compact = compactOverride ?? SystemState.acCompact;
     const ROWS_PER_BUBBLE = compact ? 26 : 15;
     const BUBBLES_PER_MSG = compact ? 12 : 3;
     const MAX_MESSAGES = compact ? 4 : 4;

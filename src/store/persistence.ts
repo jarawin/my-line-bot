@@ -420,7 +420,7 @@ export function loadSystemState(): { usersLoaded: number; roundLoaded: boolean }
         });
     }
 
-    const configRows = db.query(`SELECT key, value FROM system_config WHERE key IN ('admin_link', 'flex_compact', 'bet_compact', 'tx_compact', 'round_compact', 'ac_compact', 'sum_compact', 'mention_all', 'xcap', 'def_maxbet', 'def_minbet', 'def_lim', 'def_vig', 'risk_threshold', 'bet_delay_ms')`).all() as { key: string; value: string }[];
+    const configRows = db.query(`SELECT key, value FROM system_config WHERE key IN ('admin_link', 'flex_compact', 'bet_compact', 'tx_compact', 'round_compact', 'ac_compact', 'au_compact', 'sum_compact', 'mention_all', 'xcap', 'def_maxbet', 'def_minbet', 'def_lim', 'def_vig', 'risk_threshold', 'bet_delay_ms')`).all() as { key: string; value: string }[];
     for (const { key, value } of configRows) {
         if (key === 'admin_link')      SystemState.adminLink      = value;
         if (key === 'flex_compact')    SystemState.oddsCompact    = value === '1';
@@ -428,6 +428,7 @@ export function loadSystemState(): { usersLoaded: number; roundLoaded: boolean }
         if (key === 'tx_compact')      SystemState.txCompact      = value === '1';
         if (key === 'round_compact')   SystemState.roundCompact   = value === '1';
         if (key === 'ac_compact')      SystemState.acCompact      = value === '1';
+        if (key === 'au_compact')      SystemState.auCompact      = value === '1';
         if (key === 'sum_compact')     SystemState.sumCompact     = value === '1';
         if (key === 'mention_all')     SystemState.mentionAll     = value !== '0';
         if (key === 'xcap')            SystemState.xcap           = parseInt(value, 10) || 0;

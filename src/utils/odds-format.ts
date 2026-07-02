@@ -102,9 +102,61 @@ export function parseOddsCommand(text: string): ParsedOddsCommand {
                 vig: 0,
             };
         }
+
+        // Fallback: check 2-part FIXED_ODDS when parts[2] is a maxBet (>= 100 or === 0)
+        // e.g., "ง/20/5000" → FIXED_ODDS["ง/20"] with maxBet=5000
+        const p2 = parseFloat(parts[2]!);
+        if (INT_RE.test(parts[2]!) && (p2 >= 100 || p2 === 0)) {
+            const commandPrefix2 = parts.slice(0, 2).join('/');
+            const fixedConfig2 = getFixedOdds(commandPrefix2);
+            if (fixedConfig2 && fixedConfig2.redLossRatio !== undefined) {
+                const maxBet2 = p2 > 0 ? Math.round(p2) : SystemState.defMaxBet;
+                if (maxBet2 < 1 || maxBet2 > 1_000_000) throw new Error('⛔ Max ต้องอยู่ระหว่าง 1-1,000,000');
+                const limitRaw2 = parts[3] ?? '';
+                if (limitRaw2 && !INT_RE.test(limitRaw2)) throw new Error('⛔ Limit ต้องเป็นจำนวนเต็ม');
+                const userLimit2 = limitRaw2 ? parseInt(limitRaw2, 10) : SystemState.defLim;
+                if (userLimit2 < 0 || userLimit2 > 100) throw new Error('⛔ Limit ต้องอยู่ระหว่าง 0-100 (0 = ไม่จำกัด)');
+                const minRaw2 = parts[4] ?? '';
+                if (minRaw2 && !INT_RE.test(minRaw2)) throw new Error('⛔ Min ต้องเป็นจำนวนเต็ม');
+                const minBet2 = minRaw2 ? parseInt(minRaw2, 10) : SystemState.defMinBet;
+                if (minBet2 < 1) throw new Error('⛔ Min ต้องมากกว่าหรือเท่ากับ 1');
+                if (minBet2 > maxBet2) throw new Error(`⛔ Min (${minBet2}) ต้องไม่เกิน Max (${maxBet2})`);
+                return {
+                    side: fixedConfig2.side,
+                    isSingleSide: true,
+                    maxBet: maxBet2,
+                    userLimit: userLimit2,
+                    minBet: minBet2,
+                    vig: 0,
+                    fixedOddsKey: commandPrefix2,
+                    fixedRedLossRatio: fixedConfig2.redLossRatio,
+                    fixedRedWinRatio: fixedConfig2.redWinRatio ?? 0,
+                    fixedBlueLossRatio: fixedConfig2.blueLossRatio ?? 0,
+                    fixedBlueWinRatio: fixedConfig2.blueWinRatio ?? 0,
+                };
+            }
+        }
     }
 
     if (parts.length === 2) {
+        const commandPrefix2 = parts.slice(0, 2).join('/');
+        const fixedConfig2 = getFixedOdds(commandPrefix2);
+        if (fixedConfig2 && fixedConfig2.redLossRatio !== undefined) {
+            return {
+                side: fixedConfig2.side,
+                isSingleSide: true,
+                maxBet: SystemState.defMaxBet,
+                userLimit: SystemState.defLim,
+                minBet: SystemState.defMinBet,
+                vig: 0,
+                fixedOddsKey: commandPrefix2,
+                fixedRedLossRatio: fixedConfig2.redLossRatio,
+                fixedRedWinRatio: fixedConfig2.redWinRatio ?? 0,
+                fixedBlueLossRatio: fixedConfig2.blueLossRatio ?? 0,
+                fixedBlueWinRatio: fixedConfig2.blueWinRatio ?? 0,
+            };
+        }
+
         isSingleSide = true;
         if (!INT_RE.test(parts[1]!)) throw new Error('⛔ Win ต้องเป็นจำนวนเต็ม');
         underdogWin = parseInt(parts[1]!, 10);
@@ -116,7 +168,7 @@ export function parseOddsCommand(text: string): ParsedOddsCommand {
         if (!RATE_RE.test(parts[2]!)) throw new Error('⛔ arg2 ต้องเป็นตัวเลข ทศนิยมไม่เกิน 1 ตำแหน่ง');
         arg2 = parseFloat(parts[2]!);
 
-        if (arg2 >= 100) {
+        if (arg2 >= 100 || arg2 === 0) {
             isSingleSide = true;
             underdogWin = arg1;
         } else {

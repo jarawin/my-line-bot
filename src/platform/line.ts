@@ -1,10 +1,12 @@
 import { processEvent } from '../core/process';
-import { printLog, nextWebhookId } from '../utils/logger';
+import { printEventLog, nextWebhookId } from '../utils/logger';
+import { isDuplicate } from '../utils/seen-events';
 import { notifyAllTelegramGroups } from './telegram';
 import { getOrCreateUser, SystemState } from '../store/game-state';
-import { saveUser, saveBankAccount } from '../store/persistence';
+import { saveUser, saveBankAccount, getNotifyGroups } from '../store/persistence';
 import { IMAGE_DIR } from '../config/paths';
 import { generateCreditFlex } from '../flex/credit-flex';
+import { generateBankCarouselFlex } from '../flex/account-flex';
 import { ReplyBuilder } from '../utils/response';
 import type { CommandResult, LineMessage, LineReplyContext, Mention, MentionData, NormalizedEvent } from '../types';
 
@@ -132,6 +134,24 @@ async function sendLineReply(
     }
 }
 
+async function pushToLineNotifyGroups(text: string): Promise<void> {
+    const notifyGroups = getNotifyGroups('LINE');
+    for (const group of notifyGroups) {
+        try {
+            await fetch('https://api.line.me/v2/bot/message/push', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${LINE_CHANNEL_ACCESS_TOKEN}`,
+                },
+                body: JSON.stringify({ to: group.id, messages: [{ type: 'text', text }] }),
+            });
+        } catch (e) {
+            console.error('[LINE][NOTIFY] push failed:', e);
+        }
+    }
+}
+
 function parseLineEvents(body: any, wID: number, receivedAt: number): NormalizedEvent[] {
     const events: NormalizedEvent[] = [];
     const rawEvents = body.events ?? [];
@@ -140,9 +160,9 @@ function parseLineEvents(body: any, wID: number, receivedAt: number): Normalized
         const event = rawEvents[i];
         if (event.type !== 'message' || event.message.type !== 'text') continue;
 
-        if (event.source.type === 'user') continue;
-
-        const groupId: string = event.source.groupId ?? event.source.roomId ?? '';
+        const groupId: string = event.source.type === 'user'
+            ? `dm_${event.source.userId}`
+            : (event.source.groupId ?? event.source.roomId ?? '');
         if (!groupId) continue;
 
         const mentions: Mention[] = [];
@@ -205,6 +225,11 @@ async function handleImageMessage(event: any, groupId: string): Promise<void> {
     saveBankAccount(account);
     SystemState.pendingImageFor.delete(groupId);
 
+    const accounts = [...SystemState.bankAccounts.values()].sort((a, b) => a.shortId - b.shortId);
+    const active = accounts.find(a => a.isActive);
+    const carouselAltText = `รายการบัญชี ${accounts.length} บัญชี | ใช้งาน: ${active ? `#b${active.shortId} ${active.bank}` : 'ไม่มี'}`;
+    const carousel = generateBankCarouselFlex(accounts);
+
     await fetch('https://api.line.me/v2/bot/message/reply', {
         method: 'POST',
         headers: {
@@ -213,20 +238,40 @@ async function handleImageMessage(event: any, groupId: string): Promise<void> {
         },
         body: JSON.stringify({
             replyToken: event.replyToken,
-            messages: [{ type: 'text', text: `✅ อัปเดตรูปบัญชี #b${shortId} (${account.bank}) เรียบร้อยแล้ว` }],
+            messages: [
+                { type: 'text', text: `✅ อัปเดตรูปบัญชี #b${shortId} (${account.bank}) เรียบร้อยแล้ว` },
+                { type: 'flex', altText: carouselAltText, contents: carousel },
+            ],
         }),
     });
 }
 
-async function handleMemberJoined(event: any): Promise<void> {
+async function handleMemberJoined(event: any, wID: number): Promise<void> {
+    const t0 = Date.now();
     const members: Array<{ type: string; userId: string }> = event.joined?.members ?? [];
     const groupId: string = event.source?.groupId ?? '';
     const replyToken: string = event.replyToken ?? '';
+    const evtId: string = (event.webhookEventId ?? '').substring(0, 10);
 
-    if (!groupId || !SystemState.allowedGroups.has(groupId)) return;
+    if (!groupId || !SystemState.allowedGroups.has(groupId)) {
+        for (const m of members) {
+            if (m.type !== 'user') continue;
+            printEventLog('LINE', wID, '·', 'JOIN', m.userId.substring(0, 12) + '...', undefined, `group not registered evtId:${evtId}`);
+        }
+        return;
+    }
 
     for (const member of members) {
         if (member.type !== 'user') continue;
+
+        const userShort = member.userId.substring(0, 10) + '...';
+
+        if (SystemState.recentJoins.has(member.userId)) {
+            printEventLog('LINE', wID, '⊘', 'JOIN', `${userShort}`, undefined, `dedup evtId:${evtId}`);
+            continue;
+        }
+
+        const procStart = Date.now();
         const user = getOrCreateUser(member.userId, { platform: 'LINE' });
         const isNew = user.wasJustCreated;
         if (isNew) user.wasJustCreated = false;
@@ -234,31 +279,93 @@ async function handleMemberJoined(event: any): Promise<void> {
             user.isInGroup = true;
             saveUser(user);
         }
-        if (!replyToken) continue;
-        const greeting = isNew
-            ? 'ยินดีต้อนรับ {u0} 🎉'
-            : 'ยินดีต้อนรับกลับมาอีกครั้ง {u0}';
-        const flexes = generateCreditFlex({ user, transactions: [], currentRound: null, settledRound: null, showWelcome: true });
+
+        const userName = user.displayName ? `${user.displayName} #u${user.shortId}` : `#u${user.shortId}`;
+
+        const groupInfo = SystemState.allowedGroups.get(groupId);
+        const groupType = groupInfo?.type;
+        const isPrivilegedGroup = groupType === 'BACKOFFICE' || groupType === 'NOTIFY';
+
+        // Auto-promote to ADMIN when joining BACKOFFICE or NOTIFY (skip if already MASTER)
+        let autoPromoted = false;
+        if (isPrivilegedGroup && user.role !== 'MASTER' && user.role !== 'ADMIN') {
+            user.role = 'ADMIN';
+            autoPromoted = true;
+            saveUser(user);
+        }
+
+        if (!replyToken) {
+            printEventLog('LINE', wID, '·', 'JOIN', `${userShort} (${userName})`, undefined, `no replyToken evtId:${evtId}`);
+            // Still send notification even without replyToken
+            if (isPrivilegedGroup && user.role !== 'MASTER' && autoPromoted) {
+                const notifyMsg = `📥 #u${user.shortId} ${user.displayName ?? member.userId.substring(0, 10)}\nเข้ากลุ่ม ${groupType}\n→ ตั้งเป็น ADMIN อัตโนมัติ`;
+                queueMicrotask(async () => {
+                    await pushToLineNotifyGroups(notifyMsg);
+                    await notifyAllTelegramGroups([{ topic: 'Auto Promote', message: notifyMsg, level: 'INFO' }]);
+                });
+            }
+            continue;
+        }
+
+        // Build greeting: no showWelcome for privileged groups
+        const greeting = isNew ? 'ยินดีต้อนรับ {u0} 🎉' : 'ยินดีต้อนรับกลับมาอีกครั้ง {u0}';
+        const flexes = generateCreditFlex({ user, transactions: [], currentRound: null, settledRound: null, showWelcome: !isPrivilegedGroup });
         const rb = ReplyBuilder.create().textV2UserMention(user.userId, greeting);
         for (const f of flexes) rb.flex(f.contents, f.altText ?? `#u${user.shortId} 💰 ${user.credit}`);
+
+        const procMs = Date.now() - procStart;
         try {
+            const replyStart = Date.now();
             await sendLineReply({ type: 'LINE', replyToken } as LineReplyContext, rb.build());
+            const replyMs = Date.now() - replyStart;
+            SystemState.recentJoins.add(member.userId);
+            printEventLog('LINE', wID, '✓', 'JOIN', `${userShort} (${userName})`,
+                { trans: t0 - t0, proc: procMs, reply: replyMs },
+                `${isNew ? 'new' : 'returning'} evtId:${evtId}`);
+            if (isPrivilegedGroup && user.role !== 'MASTER' && autoPromoted) {
+                const notifyMsg = `📥 #u${user.shortId} ${user.displayName ?? member.userId.substring(0, 10)}\nเข้ากลุ่ม ${groupType}\n→ ตั้งเป็น ADMIN อัตโนมัติ`;
+                queueMicrotask(async () => {
+                    await pushToLineNotifyGroups(notifyMsg);
+                    await notifyAllTelegramGroups([{ topic: 'Auto Promote', message: notifyMsg, level: 'INFO' }]);
+                });
+            }
         } catch (err) {
             console.error('[LINE][ERROR] memberJoined reply failed:', err);
+            printEventLog('LINE', wID, '✗', 'JOIN', `${userShort} (${userName})`, undefined, `reply failed evtId:${evtId}`);
         }
         break;
     }
 }
 
-function handleMemberLeft(event: any): void {
+function handleMemberLeft(event: any, wID: number): void {
     const members: Array<{ type: string; userId: string }> = event.left?.members ?? [];
+    const groupId: string = event.source?.groupId ?? '';
+    const groupInfo = groupId ? SystemState.allowedGroups.get(groupId) : undefined;
+    const groupType = groupInfo?.type;
+    const isPrivilegedGroup = groupType === 'BACKOFFICE' || groupType === 'NOTIFY';
+
     for (const member of members) {
         if (member.type !== 'user') continue;
         const user = SystemState.users.get(member.userId);
-        if (!user) continue;
-        if (user.isInGroup) {
+        const userShort = member.userId.substring(0, 10) + '...';
+        const userName = user?.displayName ? `${user.displayName} #u${user.shortId}` : (user ? `#u${user.shortId}` : 'unknown');
+        if (user?.isInGroup) {
             user.isInGroup = false;
             saveUser(user);
+        }
+        printEventLog('LINE', wID, '·', 'LEFT', `${userShort} (${userName})`);
+
+        // Auto-demote ADMIN when leaving BACKOFFICE or NOTIFY (skip MASTER)
+        if (isPrivilegedGroup && user && user.role !== 'MASTER') {
+            if (user.role === 'ADMIN') {
+                user.role = 'CUSTOMER';
+                saveUser(user);
+                const notifyMsg = `📤 #u${user.shortId} ${user.displayName ?? member.userId.substring(0, 10)}\nออกกลุ่ม ${groupType}\n→ ลด role เป็น CUSTOMER`;
+                queueMicrotask(async () => {
+                    await pushToLineNotifyGroups(notifyMsg);
+                    await notifyAllTelegramGroups([{ topic: 'Auto Demote', message: notifyMsg, level: 'INFO' }]);
+                });
+            }
         }
     }
 }
@@ -271,10 +378,17 @@ export async function handleLineWebhook(req: Request): Promise<Response> {
         const body = await req.json() as any;
 
         for (const raw of body.events ?? []) {
-            if (raw.type === 'memberJoined') await handleMemberJoined(raw);
-            else if (raw.type === 'memberLeft') handleMemberLeft(raw);
+            if (raw.webhookEventId && isDuplicate(raw.webhookEventId)) {
+                const evtId = (raw.webhookEventId ?? '').substring(0, 10);
+                printEventLog('LINE', wID, '⊘', 'DUP', raw.type ?? 'unknown', undefined, `evtId:${evtId}`);
+                continue;
+            }
+            if (raw.type === 'memberJoined') await handleMemberJoined(raw, wID);
+            else if (raw.type === 'memberLeft') handleMemberLeft(raw, wID);
             else if (raw.type === 'message' && raw.message?.type === 'image') {
                 const gId: string = raw.source?.groupId ?? raw.source?.roomId ?? '';
+                const uShort = (raw.source?.userId ?? 'unknown').substring(0, 12) + '...';
+                printEventLog('LINE', wID, '·', 'IMG', uShort, undefined, `gId:${gId.substring(0, 10)}`);
                 if (gId) await handleImageMessage(raw, gId);
             }
         }
@@ -284,11 +398,24 @@ export async function handleLineWebhook(req: Request): Promise<Response> {
         if (events.length === 0) return new Response('OK');
 
         const tasks = events.map(async (event) => {
-            const processResult = processEvent(event);
-            if (!processResult) return;
+            const shortId = SystemState.users.get(event.userId)?.shortId;
+            const uTag = shortId !== undefined ? ` #u${shortId}` : '';
+            const eInfo = `E${event.eventIndex}/${event.totalEvents}${uTag}`;
+            const processResult = await processEvent(event);
+
+            if (!processResult) {
+                printEventLog('LINE', event.webhookId, '·', 'MSG', event.text,
+                    { trans: event.transportMs }, eInfo);
+                return;
+            }
 
             const { result, procMs } = processResult;
-            if (result.messages.length === 0 && !result.lineMessages?.length) return;
+
+            if (result.messages.length === 0 && !result.lineMessages?.length) {
+                printEventLog('LINE', event.webhookId, '·', 'CMD', event.text,
+                    { trans: event.transportMs, proc: procMs }, eInfo);
+                return;
+            }
 
             const { replyMs, replyOk } = await sendLineReply(
                 event.replyContext as LineReplyContext,
@@ -297,8 +424,8 @@ export async function handleLineWebhook(req: Request): Promise<Response> {
 
             await notifyAllTelegramGroups(result.notifications);
 
-            printLog('LINE', event.webhookId, event.eventIndex, event.totalEvents,
-                event.text, event.transportMs, procMs, replyMs, replyOk);
+            printEventLog('LINE', event.webhookId, replyOk ? '✓' : '✗', 'CMD', event.text,
+                { trans: event.transportMs, proc: procMs, reply: replyMs }, eInfo);
         });
 
         await Promise.all(tasks);

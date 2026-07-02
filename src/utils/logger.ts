@@ -25,6 +25,7 @@ export function nextWebhookId(): number {
     return ++webhookCount;
 }
 
+// Legacy — kept for backward compat but prefer printEventLog
 export function printLog(
     platform: string, wID: number, eID: number, totalE: number,
     msg: string, transMs: number, procMs: number, replyMs: number, ok: boolean,
@@ -40,5 +41,52 @@ export function printLog(
         `${colors.green}📤 Out:${pad(replyMs)}ms${colors.reset} | ` +
         `${latencyColor}⏱ Total:${pad(totalMs)}ms${colors.reset} ` +
         `→ "${colors.bold}${cleanMsg}${colors.reset}"`
+    );
+}
+
+const D = colors.dim;
+
+/**
+ * Comprehensive event logger — logs every incoming event.
+ *
+ * icon:  '✓' matched/replied  '·' no-match/no-reply  '⊘' duplicate skip  '✗' error
+ * label: 'CMD' | 'MSG' | 'JOIN' | 'LEFT' | 'IMG' | 'DUP' | 'ERR'
+ */
+export function printEventLog(
+    platform: string,
+    wID: number,
+    icon: '✓' | '·' | '⊘' | '✗',
+    label: string,
+    detail: string,
+    timings?: { trans?: number; proc?: number; reply?: number },
+    note?: string,
+): void {
+    const iconColor =
+        icon === '✓' ? colors.green :
+        icon === '⊘' ? colors.dim :
+        icon === '✗' ? colors.red : colors.reset;
+
+    const labelPadded = label.padEnd(4);
+    const cleanDetail = detail.replace(/\n/g, ' ').substring(0, 40);
+
+    let timingStr = '';
+    if (timings) {
+        const { trans = 0, proc = 0, reply = 0 } = timings;
+        const total = trans + proc + reply;
+        const tc = total > 1000 ? colors.red : total > 500 ? colors.yellow : colors.green;
+        timingStr = ` ${D}│${colors.reset} ` +
+            `${D}T:${colors.reset}${pad(trans, 3)}ms ` +
+            `${D}P:${colors.reset}${pad(proc, 3)}ms ` +
+            `${D}R:${colors.reset}${pad(reply, 3)}ms ` +
+            `${tc}Σ:${pad(total, 4)}ms${colors.reset}`;
+    }
+
+    const noteStr = note ? ` ${D}(${note})${colors.reset}` : '';
+
+    console.log(
+        `${D}[${platform}][W${String(wID).padStart(3, '0')}]${colors.reset} ` +
+        `${iconColor}${icon} ${labelPadded}${colors.reset} ` +
+        `${colors.bold}"${cleanDetail}"${colors.reset}` +
+        `${timingStr}${noteStr}`,
     );
 }

@@ -4,6 +4,7 @@ export interface CompactState {
     tfc: boolean;
     rfc: boolean;
     acfc: boolean;
+    aucp: boolean;
     sumfc: boolean;
     mentionAll: boolean;
 }
@@ -56,6 +57,7 @@ export function generateCompactFlex(state: CompactState): unknown {
         { label: 'ธุรกรรม',    cmd: 'tfc',   on: state.tfc },
         { label: 'ผลรอบ',      cmd: 'rfc',   on: state.rfc },
         { label: 'ยอด Active', cmd: 'acfc',  on: state.acfc },
+        { label: 'All Users',  cmd: 'aucp',  on: state.aucp },
         { label: 'สรุปแพ้ชนะ', cmd: 'sumfc', on: state.sumfc },
         { label: 'Tag @all',   cmd: 'all',   on: state.mentionAll },
     ];

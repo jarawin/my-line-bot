@@ -87,10 +87,20 @@ export function generateOddsFlex(odds: BettingOdds, roundId: number, oddsN: numb
             bodyContents.push(sideBox('', 'น้ำเงิน', '#0E46A3', odds.blueLossRatio, odds.blueWinRatio));
         } else {
             // Normal double-side: ต่อ on top, รอง on bottom
-            bodyContents.push(sideBox('ต่อ', 'แดง', '#C40C0C', odds.redLossRatio, odds.redWinRatio,
-                fixedCfg?.redLossLabel, fixedCfg?.redWinLabel));
-            bodyContents.push(sideBox('รอง', 'น้ำเงิน', '#0E46A3', odds.blueLossRatio, odds.blueWinRatio,
-                fixedCfg?.blueLossLabel, fixedCfg?.blueWinLabel));
+            // Determine which side is favorite (ต่อ) — higher lossRatio = favorite
+            const redIsTor = odds.redLossRatio > odds.blueLossRatio ||
+                (odds.redLossRatio === odds.blueLossRatio && odds.redWinRatio <= odds.blueWinRatio);
+            if (redIsTor) {
+                bodyContents.push(sideBox('ต่อ', 'แดง', '#C40C0C', odds.redLossRatio, odds.redWinRatio,
+                    fixedCfg?.redLossLabel, fixedCfg?.redWinLabel));
+                bodyContents.push(sideBox('รอง', 'น้ำเงิน', '#0E46A3', odds.blueLossRatio, odds.blueWinRatio,
+                    fixedCfg?.blueLossLabel, fixedCfg?.blueWinLabel));
+            } else {
+                bodyContents.push(sideBox('ต่อ', 'น้ำเงิน', '#0E46A3', odds.blueLossRatio, odds.blueWinRatio,
+                    fixedCfg?.blueLossLabel, fixedCfg?.blueWinLabel));
+                bodyContents.push(sideBox('รอง', 'แดง', '#C40C0C', odds.redLossRatio, odds.redWinRatio,
+                    fixedCfg?.redLossLabel, fixedCfg?.redWinLabel));
+            }
         }
     } else if (isRedOpen) {
         // Red only (underdog) → ต่อ (blue closed) on top, รอง (red open) on bottom

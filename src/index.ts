@@ -3,7 +3,7 @@ import { closeDb } from './store/db';
 import { SystemState } from './store/game-state';
 import { handleLineWebhook } from './platform/line';
 import { handleTelegramWebhook } from './platform/telegram';
-import { EXPORT_DIR, BACKUP_DIR, IMAGE_DIR } from './config/paths';
+import { EXPORT_DIR, BACKUP_DIR, IMAGE_DIR, STATIC_IMAGE_DIR } from './config/paths';
 import { printBoot, printShutdownStart, printShutdownDone } from './utils/logger';
 
 const port = process.env.PORT || 3000;
@@ -43,7 +43,8 @@ export default {
                 ext === 'webp' ? 'image/webp' :
                     ext === 'png' ? 'image/png' :
                         'image/jpeg';
-            const file = Bun.file(`${IMAGE_DIR}/${filename}`);
+            let file = Bun.file(`${IMAGE_DIR}/${filename}`);
+            if (!(await file.exists())) file = Bun.file(`${STATIC_IMAGE_DIR}/${filename}`);
             if (!(await file.exists())) return new Response('Not Found', { status: 404 });
             return new Response(file, {
                 headers: { 'Content-Type': mimeType, 'Cache-Control': 'public, max-age=86400' },

@@ -280,12 +280,7 @@ export function cmdFlexTestCloseOdds(n: number): CommandResult {
 
 export function cmdTx(): CommandResult {
     const s = SystemState.stats;
-
-    let balance = 0;
-    for (const user of SystemState.users.values()) {
-        balance += user.credit;
-    }
-
+    const balance = s.globalDeposit - s.globalWithdraw;
     const { contents, altText } = generateTxFlex(s.globalDeposit, s.globalWithdraw, balance);
     return ReplyBuilder.create().flex(contents, altText).build();
 }
@@ -363,6 +358,72 @@ export function cmdExportAc(): CommandResult {
     const fileUrl = `${base}/export/${filename}?t=${Date.now()}`;
 
     const flex = generateExcelFlex(filename, activeUsers.length, fileUrl);
+    return ReplyBuilder.create().flex(flex.contents, flex.altText ?? filename).build();
+}
+
+export function cmdAllUsers(): CommandResult {
+    const allUsers = [...SystemState.users.values()];
+    allUsers.sort((a, b) => a.shortId - b.shortId);
+
+    const { flexes } = generateActiveCreditFlex(allUsers, SystemState.auCompact);
+    const rb = ReplyBuilder.create();
+    for (const f of flexes) rb.flex(f.contents, f.altText ?? 'ผู้ใช้ทั้งหมด');
+    return rb.build();
+}
+
+export function cmdExportAllUsers(): CommandResult {
+    const allUsers = [...SystemState.users.values()];
+    allUsers.sort((a, b) => a.shortId - b.shortId);
+
+    const headers = [
+        'ลำดับ', '#ID', 'ชื่อ', 'Platform', 'Role',
+        'เครดิต', 'กันเครดิต', 'ใช้ได้จริง',
+        'Turnover', 'ได้รวม', 'เสียรวม', 'Net P/L',
+        'อยู่ในกลุ่ม', 'Active', 'isBetting',
+    ];
+    const data = allUsers.map((u, i) => {
+        const name = u.displayName ?? (u.telegramUsername ? `@${u.telegramUsername}` : '-');
+        const roleLabel = u.role === 'MASTER' ? 'Master' : u.role === 'ADMIN' ? 'Admin' : 'Customer';
+        const available = u.credit - u.creditHold;
+        const netPL = u.totalWin - u.totalLoss;
+        return [
+            i + 1,
+            `#u${u.shortId}`,
+            name,
+            u.platform,
+            roleLabel,
+            u.credit,
+            u.creditHold,
+            available,
+            u.totalTurnover,
+            u.totalWin,
+            u.totalLoss,
+            netPL,
+            u.isInGroup ? 'ใช่' : 'ไม่',
+            u.isActive ? 'ใช่' : 'ไม่',
+            u.isBetting ? 'ใช่' : 'ไม่',
+        ];
+    });
+
+    const ws = XLSX.utils.aoa_to_sheet([headers, ...data]);
+    ws['!cols'] = [
+        { wch: 7 }, { wch: 8 }, { wch: 20 }, { wch: 10 }, { wch: 10 },
+        { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 12 },
+        { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 8 }, { wch: 10 },
+    ];
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'ผู้ใช้ทั้งหมด');
+
+    const filename = 'all-users.xlsx';
+    const filepath = `${EXPORT_DIR}/${filename}`;
+    XLSX.writeFile(wb, filepath);
+
+    const base = (process.env.SERVER_URL ?? '').replace(/\/$/, '');
+    if (!base) throw new Error('⛔ ยังไม่ได้ตั้งค่า SERVER_URL');
+    const fileUrl = `${base}/export/${filename}?t=${Date.now()}`;
+
+    const flex = generateExcelFlex(filename, allUsers.length, fileUrl);
     return ReplyBuilder.create().flex(flex.contents, flex.altText ?? filename).build();
 }
 
@@ -778,8 +839,10 @@ export function cmdFlexTestBettingSummary(n: number): CommandResult {
     return rb.build();
 }
 
+const DEPOSIT_WITHDRAW_TYPES = new Set(['DEPOSIT', 'WITHDRAW', 'ADJUSTMENT']);
+
 export function cmdExportTx(): CommandResult {
-    const rows = getAllTransactionsForExport();
+    const rows = getAllTransactionsForExport().filter(r => DEPOSIT_WITHDRAW_TYPES.has(r.type));
 
     const headers = ['ลำดับ', 'วันที่เวลา', '#ID', 'ชื่อ', 'Platform', 'ประเภท', 'จำนวน', 'อ้างอิง'];
     const data = rows.map((r, i) => [

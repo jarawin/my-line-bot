@@ -37,6 +37,7 @@ interface SystemStateType {
     txCompact: boolean;
     roundCompact: boolean;
     acCompact: boolean;
+    auCompact: boolean;
     sumCompact: boolean;
     mentionAll: boolean;
     xcap: number;           // ยอดเสียสูงสุดที่รับได้ต่อราคา (0 = ไม่จำกัด)
@@ -47,6 +48,7 @@ interface SystemStateType {
     riskThreshold: number;  // เพดาน risk alert (0 = ใช้ 80% ของ xcap อัตโนมัติ)
     betDelayMs: number;     // ดีเลย์ก่อน commit bet async (ms)
     roundAgg: RoundAgg | null; // aggregate cache สำหรับ round ปัจจุบัน
+    recentJoins: Set<string>;  // RAM-only; userId ที่ถูก welcome แล้ว, ล้างเมื่อ rscf
 }
 
 export const SystemState: SystemStateType = {
@@ -68,6 +70,7 @@ export const SystemState: SystemStateType = {
     txCompact: false,
     roundCompact: false,
     acCompact: false,
+    auCompact: false,
     sumCompact: false,
     mentionAll: true,
     xcap: 0,
@@ -78,6 +81,7 @@ export const SystemState: SystemStateType = {
     riskThreshold: 50000,
     betDelayMs: 1000,
     roundAgg: null,
+    recentJoins: new Set(),
 };
 
 export let nextShortId = 1;

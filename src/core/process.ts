@@ -28,11 +28,11 @@ export function tryWelcomeUser(user: UserState, groupId: string): CommandResult 
     return rb.build();
 }
 
-export function processEvent(event: NormalizedEvent): ProcessResult | null {
+export async function processEvent(event: NormalizedEvent): Promise<ProcessResult | null> {
     const t0 = Date.now();
     const { platform, userId, groupId, text } = event;
 
-    if (text === 'betgroup' || text === 'notifygroup' || text === 'backgroup') {
+    if (/^(betgroup|notifygroup|backgroup)$/i.test(text)) {
         const sender = getOrCreateUser(userId, {
             platform,
             autoAdmin: false,
@@ -44,9 +44,9 @@ export function processEvent(event: NormalizedEvent): ProcessResult | null {
         }
 
         let reply: CommandResult;
-        if (text === 'betgroup') {
+        if (/^betgroup$/i.test(text)) {
             reply = registerGroup(groupId, platform, 'BETTING', groupId);
-        } else if (text === 'notifygroup') {
+        } else if (/^notifygroup$/i.test(text)) {
             if (platform === 'LINE') {
                 return { result: ReplyBuilder.create().text('❌ คำสั่งนี้ใช้ได้เฉพาะ Telegram เท่านั้น').build(), procMs: Date.now() - t0 };
             }
@@ -67,15 +67,25 @@ export function processEvent(event: NormalizedEvent): ProcessResult | null {
         return { result: claimFoundingMaster(sender.userId), procMs: Date.now() - t0 };
     }
 
-    const groupInfo = SystemState.allowedGroups.get(groupId);
-    if (!groupInfo) return null;
+    const isDM = groupId.startsWith('dm_');
+    const groupInfo = !isDM ? SystemState.allowedGroups.get(groupId) : undefined;
+    if (!groupInfo && !isDM) return null;
 
-    const isNotifyGroup = groupInfo.type === 'NOTIFY';
+    const groupType = groupInfo?.type ?? 'DM';
+    const isNotifyGroup = groupType === 'NOTIFY';
     const sender = getOrCreateUser(userId, {
         platform,
         autoAdmin: isNotifyGroup,
         telegramUsername: event.telegramUsername,
     });
+
+    // DM: ต้องเคยอยู่ในกลุ่มมาก่อน (shortId > 0 แต่ wasJustCreated = false หรือมี credit)
+    // ถ้าเพิ่งสร้างใหม่จาก DM ให้ ignore (ไม่มีข้อมูลใดๆ ในระบบ)
+    if (isDM && sender.wasJustCreated) {
+        sender.wasJustCreated = false;
+        saveUser(sender);
+        return null;
+    }
 
     if (!sender.isActive) {
         sender.isActive = true;
@@ -95,8 +105,17 @@ export function processEvent(event: NormalizedEvent): ProcessResult | null {
         saveUser(sender);
     }
 
-    const result = dispatch(userId, event.groupId, text, sender, groupInfo.type, event.mentions, event.replyContext);
-    if (!result) return null;
+    const result = await dispatch(userId, event.groupId, text, sender, groupType, event.mentions, event.replyContext);
+    if (!result) {
+        if (isDM) {
+            const link = SystemState.adminLink;
+            const msg = link
+                ? `กรุณาติดต่อแอดมิน คลิกที่ลิ้งข้างล่างนี้:\n${link}`
+                : 'กรุณาติดต่อแอดมิน';
+            return { result: ReplyBuilder.create().text(msg).build(), procMs: Date.now() - t0 };
+        }
+        return null;
+    }
 
     return { result, procMs: Date.now() - t0 };
 }

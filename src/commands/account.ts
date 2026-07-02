@@ -36,7 +36,7 @@ function officialBankText(account: BankAccount): string {
     const adminLink = SystemState.adminLink;
     const base = `ธนาคาร: ${account.bank}\nชื่อบัญชี: ${account.name}\nเลขบัญชี: ${account.number}`;
     if (!adminLink) return base;
-    return `${base}\n\nเมื่อโอนเงินแล้ว ส่งสลิปมาให้ แอดมินมาที่นี่ >>\n${adminLink}`;
+    return `${base}\n\nเมื่อโอนเงินแล้ว ส่งสลิปมาให้แอดมินที่นี่ >>\n${adminLink}`;
 }
 
 export function cmdBankBetting(): CommandResult {
@@ -44,7 +44,9 @@ export function cmdBankBetting(): CommandResult {
     if (!activeBank) return ReplyBuilder.create().text('ไม่พบข้อมูลบัญชี').build();
     const builder = ReplyBuilder.create();
     if (activeBank.imageUrl) builder.image(activeBank.imageUrl);
-    return builder.text(officialBankText(activeBank)).build();
+    builder.text(officialBankText(activeBank));
+    builder.text(activeBank.number);
+    return builder.build();
 }
 
 export function cmdBankCarousel(): CommandResult {
@@ -68,6 +70,15 @@ export function cmdBankHelp(): CommandResult {
     ).build();
 }
 
+function buildCarouselResult(accounts: BankAccount[]): { flex: ReturnType<typeof generateBankCarouselFlex>; altText: string } {
+    const sorted = [...accounts].sort((a, b) => a.shortId - b.shortId);
+    const active = sorted.find(a => a.isActive);
+    const altText = sorted.length === 0
+        ? 'ยังไม่มีบัญชีในระบบ'
+        : `รายการบัญชี ${sorted.length} บัญชี | ใช้งาน: ${active ? `#b${active.shortId} ${active.bank}` : 'ไม่มี'}`;
+    return { flex: generateBankCarouselFlex(sorted), altText };
+}
+
 export function cmdAddBank(text: string): CommandResult {
     const args = parseAddBankArgs(text);
     if (!args) throw new Error('รูปแบบไม่ถูกต้อง — ตัวอย่าง: #b0 bank=กรุงไทย name=สมชาย number=1234567890');
@@ -83,13 +94,17 @@ export function cmdAddBank(text: string): CommandResult {
     SystemState.bankAccounts.set(shortId, account);
     saveBankAccount(account);
 
-    return ReplyBuilder.create().text(
-        `✅ เพิ่มบัญชี #b${shortId} แล้ว\n\n` +
-        `ธนาคาร: ${args.bank}\n` +
-        `ชื่อบัญชี: ${args.name}\n` +
-        `เลขบัญชี: ${args.number}\n\n` +
-        `ใช้ #b${shortId}=active เพื่อเปิดใช้งาน`,
-    ).build();
+    const { flex, altText } = buildCarouselResult([...SystemState.bankAccounts.values()]);
+    return ReplyBuilder.create()
+        .text(
+            `✅ เพิ่มบัญชี #b${shortId} แล้ว\n\n` +
+            `ธนาคาร: ${args.bank}\n` +
+            `ชื่อบัญชี: ${args.name}\n` +
+            `เลขบัญชี: ${args.number}\n\n` +
+            `ใช้ #b${shortId}=active เพื่อเปิดใช้งาน`,
+        )
+        .flex(flex, altText)
+        .build();
 }
 
 export function cmdShowBank(shortId: number): CommandResult {
@@ -118,28 +133,36 @@ export function cmdManageBank(shortId: number, action: string, groupId: string):
             for (const acc of toDeactivate) saveBankAccount(acc);
             saveBankAccount(account);
         })();
-        return ReplyBuilder.create().text(
-            `✅ ตั้งบัญชี #b${shortId} เป็น active แล้ว\n\n` +
-            `ธนาคาร: ${account.bank}\n` +
-            `ชื่อบัญชี: ${account.name}\n` +
-            `เลขบัญชี: ${account.number}`,
-        ).build();
+        const { flex: af, altText: aa } = buildCarouselResult([...SystemState.bankAccounts.values()]);
+        return ReplyBuilder.create()
+            .text(
+                `✅ ตั้งบัญชี #b${shortId} เป็น active แล้ว\n\n` +
+                `ธนาคาร: ${account.bank}\n` +
+                `ชื่อบัญชี: ${account.name}\n` +
+                `เลขบัญชี: ${account.number}`,
+            )
+            .flex(af, aa)
+            .build();
     }
 
     if (action === 'delete') {
         SystemState.bankAccounts.delete(shortId);
         deleteBankAccountDB(shortId);
-        return ReplyBuilder.create().text(
-            `🗑️ ลบบัญชี #b${shortId} แล้ว\n(${account.bank} — ${account.name})`,
-        ).build();
+        const { flex: df, altText: da } = buildCarouselResult([...SystemState.bankAccounts.values()]);
+        return ReplyBuilder.create()
+            .text(`🗑️ ลบบัญชี #b${shortId} แล้ว\n(${account.bank} — ${account.name})`)
+            .flex(df, da)
+            .build();
     }
 
     if (action === 'image') {
         SystemState.pendingImageFor.set(groupId, shortId);
-        return ReplyBuilder.create().text(
-            `📷 พร้อมรับรูปสำหรับ #b${shortId} (${account.bank})\n` +
-            `ส่งรูปมาในกลุ่มนี้ได้เลย`,
-        ).build();
+        return ReplyBuilder.create()
+            .text(
+                `📷 พร้อมรับรูปสำหรับ #b${shortId} (${account.bank})\n` +
+                `ส่งรูปมาในกลุ่มนี้ได้เลย`,
+            )
+            .build();
     }
 
     throw new Error(`action ไม่รู้จัก: ${action}`);

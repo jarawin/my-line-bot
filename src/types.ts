@@ -1,6 +1,6 @@
 export type UserRole = 'CUSTOMER' | 'ADMIN' | 'MASTER';
 export type Platform = 'LINE' | 'TELEGRAM';
-export type GroupType = 'BETTING' | 'NOTIFY' | 'BACKOFFICE';
+export type GroupType = 'BETTING' | 'NOTIFY' | 'BACKOFFICE' | 'DM';
 
 export interface AllowedGroup {
     id: string;

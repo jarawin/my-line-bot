@@ -349,8 +349,16 @@ export function cmdCancelOdds(text: string): CommandResult {
         SystemState.currentOdds = null;
     }
 
+    const activeBets = round.bets.filter(b => b.oddsIndex === oddsIdx && b.status !== 'VOID');
     const affectedBets = round.bets.filter(b => b.oddsIndex === oddsIdx);
     for (const bet of affectedBets) bet.status = 'VOID';
+
+    // คืน turnover สำหรับ bets ที่ถูก void (ไม่นับยอดที่ยกเลิก)
+    for (const bet of activeBets) {
+        SystemState.stats.globalTurnover = Math.max(0, SystemState.stats.globalTurnover - bet.amount);
+        const u = SystemState.users.get(bet.userId);
+        if (u) u.totalTurnover = Math.max(0, u.totalTurnover - bet.amount);
+    }
 
     const affectedUserIds = new Set(affectedBets.map(b => b.userId));
     for (const userId of affectedUserIds) {
@@ -455,6 +463,13 @@ export function cmdUncancelOdds(text: string): CommandResult {
 
     const affectedBets = round.bets.filter(b => b.oddsIndex === oddsIdx && b.status === 'VOID');
     for (const bet of affectedBets) bet.status = 'PENDING';
+
+    // บวก turnover คืนสำหรับ bets ที่ restore กลับมา
+    for (const bet of affectedBets) {
+        SystemState.stats.globalTurnover += bet.amount;
+        const u = SystemState.users.get(bet.userId);
+        if (u) u.totalTurnover += bet.amount;
+    }
 
     const affectedUserIds = new Set(affectedBets.map(b => b.userId));
     for (const userId of affectedUserIds) {

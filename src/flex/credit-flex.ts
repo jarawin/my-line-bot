@@ -21,8 +21,11 @@ function fmtSign(n: number): string {
 }
 
 function fmtTimeSec(ts: number): string {
-    const d = new Date(ts);
-    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
+    return new Date(ts).toLocaleTimeString('th-TH', {
+        timeZone: 'Asia/Bangkok',
+        hour: '2-digit', minute: '2-digit', second: '2-digit',
+        hour12: false,
+    });
 }
 
 function txInfo(type: string, amount: number, refId: string): { label: string; size: string } {

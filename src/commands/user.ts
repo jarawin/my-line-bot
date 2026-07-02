@@ -5,7 +5,7 @@ import type { UserRole, CommandResult } from '../types';
 import { ReplyBuilder } from '../utils/response';
 import { calcRoundExposure } from './stats';
 
-const CREDIT_RE = /^#u(\d+)([+\-=])(\d+)$/;
+const CREDIT_RE = /^#u?(\d+)([+\-=])(\d+)$/i;
 const ROLE_RE = /^(admin|master|customer)\s+#u(\d+)$/i;
 
 export function manageCredit(text: string): CommandResult {
@@ -20,10 +20,23 @@ export function manageCredit(text: string): CommandResult {
     markUserActive(user);
 
     if (user.role === 'ADMIN' || user.role === 'MASTER') {
-        throw new Error(`❌ ไม่สามารถฝาก/ถอน/ปรับยอดให้ Admin/Master ได้`);
+        throw new Error(`ไม่สามารถฝาก/ถอน/ปรับยอดให้ Admin/Master ได้`);
     }
 
     const oldCredit = user.credit;
+
+    if (op === '-') {
+        const available = user.credit - user.creditHold;
+        if (amount > available) {
+            const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
+            const nameStr = user.displayName ?? user.telegramUsername ?? '';
+            const nameTag = nameStr ? ` ${nameStr}` : '';
+            throw new Error(
+                `#u${shortId}${nameTag}\nเครดิตไม่พอ มีเครดิต: ${fmt(user.credit)}\nกันไว้: ${fmt(user.creditHold)} ถอนได้: ${fmt(available)}`
+            );
+        }
+    }
+
     if (op === '+') user.credit += amount;
     else if (op === '-') user.credit -= amount;
     else user.credit = amount;
@@ -50,8 +63,10 @@ export function manageCredit(text: string): CommandResult {
         ? `#u${shortId}${nameTag}  ${fmt(oldCredit)} → ${fmt(user.credit)}`
         : `#u${shortId}${nameTag}  ${diff > 0 ? '+' : ''}${fmt(diff)}  (คงเหลือ ${fmt(user.credit)})`;
 
+    const nameLabel = user.displayName ?? user.telegramUsername ?? '';
+    const nameLine = nameLabel ? ` ${nameLabel}` : '';
     return ReplyBuilder.create()
-        .text(`✅ #u${shortId} เครดิต: ${oldCredit} → ${user.credit}`)
+        .text(`✅ #u${shortId}${nameLine}\nเครดิต: ${oldCredit} → ${user.credit}`)
         .notify(notifyTopic, notifyMsg, 'INFO')
         .build();
 }
@@ -60,13 +75,15 @@ export function claimFoundingMaster(userId: string): CommandResult {
     // ระบบรองรับ master ได้ 1 คนต่อ platform (LINE 1 + Telegram 1)
     let lineMasterExists = false;
     let telegramMasterExists = false;
-    let adminCount = 0;
+    let lineAdminCount = 0;
+    let telegramAdminCount = 0;
     for (const u of SystemState.users.values()) {
         if (u.role === 'MASTER') {
             if (u.platform === 'LINE') lineMasterExists = true;
             else telegramMasterExists = true;
         } else if (u.role === 'ADMIN') {
-            adminCount++;
+            if (u.platform === 'LINE') lineAdminCount++;
+            else telegramAdminCount++;
         }
     }
 
@@ -81,14 +98,15 @@ export function claimFoundingMaster(userId: string): CommandResult {
             .build();
     }
 
-    // ถ้ามี admin อยู่แล้ว เฉพาะ admin เท่านั้นที่ใช้ fm ได้
-    if (adminCount > 0 && user.role !== 'ADMIN') {
+    // ถ้ามี admin ใน platform เดียวกันอยู่แล้ว เฉพาะ admin นั้นที่ใช้ fm ได้
+    const thisPlatformAdminCount = platform === 'LINE' ? lineAdminCount : telegramAdminCount;
+    if (thisPlatformAdminCount > 0 && user.role !== 'ADMIN') {
         return ReplyBuilder.create()
-            .text('⛔ มี Admin ในระบบแล้ว เฉพาะ Admin เท่านั้นที่สามารถเลื่อนขั้นเป็น Master ได้')
+            .text(`⛔ มี Admin ของ ${platform} ในระบบแล้ว เฉพาะ Admin เท่านั้นที่สามารถเลื่อนขั้นเป็น Master ได้`)
             .build();
     }
 
-    const isFirst = !lineMasterExists && !telegramMasterExists && adminCount === 0;
+    const isFirst = !lineMasterExists && !telegramMasterExists && lineAdminCount === 0 && telegramAdminCount === 0;
     user.role = 'MASTER';
     saveUser(user);
     return ReplyBuilder.create()

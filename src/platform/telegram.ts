@@ -1,6 +1,8 @@
 import { processEvent } from '../core/process';
-import { printLog, nextWebhookId } from '../utils/logger';
+import { printEventLog, nextWebhookId } from '../utils/logger';
+import { isDuplicate } from '../utils/seen-events';
 import { getNotifyGroups } from '../store/persistence';
+import { SystemState } from '../store/game-state';
 import type { CommandResult, Mention, MentionData, NormalizedEvent, TelegramReplyContext, AdminNotification } from '../types';
 
 const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN!;
@@ -101,7 +103,7 @@ function parseTelegramEvent(body: any, wID: number, receivedAt: number): Normali
     if (!message || typeof message.text !== 'string') return null;
 
     const chat = message.chat;
-    if (chat.type !== 'group' && chat.type !== 'supergroup') return null;
+    if (chat.type !== 'group' && chat.type !== 'supergroup' && chat.type !== 'private') return null;
 
     const chatId: number = chat.id;
     const transportMs = message.date ? receivedAt - (message.date * 1000) : 0;
@@ -130,7 +132,7 @@ function parseTelegramEvent(body: any, wID: number, receivedAt: number): Normali
     return {
         platform: 'TELEGRAM',
         userId: `tg_${message.from.id}`,
-        groupId: `tg_${chatId}`,
+        groupId: chat.type === 'private' ? `dm_tg_${chatId}` : `tg_${chatId}`,
         text: message.text.trim(),
         replyContext: {
             type: 'TELEGRAM',
@@ -155,14 +157,32 @@ export async function handleTelegramWebhook(req: Request): Promise<Response> {
     try { body = await req.json(); }
     catch { return new Response('OK'); }
 
+    if (body.update_id && isDuplicate(String(body.update_id))) {
+        printEventLog('TG', wID, '⊘', 'DUP', `update_id:${body.update_id}`);
+        return new Response('OK');
+    }
+
     const event = parseTelegramEvent(body, wID, receivedAt);
     if (!event) return new Response('OK');
 
-    const processResult = processEvent(event);
-    if (!processResult) return new Response('OK');
+    const shortId = SystemState.users.get(event.userId)?.shortId;
+    const uTag = shortId !== undefined ? ` #u${shortId}` : '';
+    const eInfo = `E${event.eventIndex}/${event.totalEvents}${uTag}`;
+    const processResult = await processEvent(event);
+
+    if (!processResult) {
+        printEventLog('TG', event.webhookId, '·', 'MSG', event.text,
+            { trans: event.transportMs }, eInfo);
+        return new Response('OK');
+    }
 
     const { result, procMs } = processResult;
-    if (result.messages.length === 0) return new Response('OK');
+
+    if (result.messages.length === 0) {
+        printEventLog('TG', event.webhookId, '·', 'CMD', event.text,
+            { trans: event.transportMs, proc: procMs }, eInfo);
+        return new Response('OK');
+    }
 
     const { replyMs, replyOk } = await sendTelegramReply(
         event.replyContext as TelegramReplyContext,
@@ -171,8 +191,8 @@ export async function handleTelegramWebhook(req: Request): Promise<Response> {
 
     await notifyAllTelegramGroups(result.notifications);
 
-    printLog('TG', event.webhookId, event.eventIndex, event.totalEvents,
-        event.text, event.transportMs, procMs, replyMs, replyOk);
+    printEventLog('TG', event.webhookId, replyOk ? '✓' : '✗', 'CMD', event.text,
+        { trans: event.transportMs, proc: procMs, reply: replyMs }, eInfo);
 
     return new Response('OK');
 }

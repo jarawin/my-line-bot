@@ -31,7 +31,11 @@ export function cmdListAdmins(): CommandResult {
     }
 
     const roleIcon = (r: string) => r === 'MASTER' ? '👑' : '🔑';
-    const lines = admins.map(u => `${roleIcon(u.role)} #u${u.shortId} [${u.role}]`);
+    const lines = admins.map(u => {
+        const name = u.displayName ?? (u.telegramUsername ? `@${u.telegramUsername}` : '');
+        const namePart = name ? ` ${name}` : '';
+        return `${roleIcon(u.role)} #u${u.shortId}${namePart} [${u.role}]`;
+    });
     return ReplyBuilder.create()
         .text(`🔐 Admins (${admins.length})\n` + lines.join('\n'))
         .build();
@@ -129,12 +133,12 @@ stats — สถิติรวม
 #r / #r12 — ดูรอบปัจจุบัน / รอบที่ 12
 #o / #o2 / #o2r3 — ดูราคาล่าสุด / #o2 / #o2 ของรอบ 3
 tx — ประวัติธุรกรรม
-ac — ยอดเครดิต Active
+ac — ยอดเครดิต Active  |  au — ทุกคน
 sum — สรุปผลแพ้ชนะ
 
 📤 Export  [BACKOFFICE]
 extx — ธุรกรรม
-exac — ยอด Active credit
+exac — ยอด Active credit  |  auex — ทุกคน
 exab — ตารางเดิมพัน
 exsum — สรุปแพ้ชนะ
 

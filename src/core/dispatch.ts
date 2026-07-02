@@ -1,16 +1,16 @@
-import { getLastTransactions, getRoundById, getAllBetsForRound, getOddsForRound, markUserActive } from '../store/persistence';
+import { getLastTransactions, getRoundById, getAllBetsForRound, getOddsForRound, markUserActive, saveUser } from '../store/persistence';
 import { getOrCreateUser, getUserByShortId, getUserByTelegramUsername, SystemState } from '../store/game-state';
 import { placeBet } from '../commands/bet';
 import { openRound, closeRound, reopenRound, setResult, confirmSettlement, warnResetSystem, confirmResetSystem, cmdReverseRound, cmdViewRoundFlex } from '../commands/round';
 import { openOdds, closeOdds, cmdCancelOdds, cmdUncancelOdds, cmdViewOdds } from '../commands/odds';
 import { manageCredit, setRole, cmdUserInfo } from '../commands/user';
 import { cmdUserList, cmdBettingBoard, cmdListAdmins, cmdHelp, cmdHowToPlay } from '../commands/info';
-import { cmdStats, cmdTx, cmdExportTx, cmdActiveCredit, cmdExportAc, cmdExportBetting, cmdBettingSummary, cmdExportSum, cmdFlexTestBetHistory, cmdFlexTestTx, cmdFlexTestCloseOdds, cmdFlexTestCloseRound, cmdFlexTestActiveCredit, cmdFlexTestBettingSummary } from '../commands/stats';
+import { cmdStats, cmdTx, cmdExportTx, cmdActiveCredit, cmdExportAc, cmdAllUsers, cmdExportAllUsers, cmdExportBetting, cmdBettingSummary, cmdExportSum, cmdFlexTestBetHistory, cmdFlexTestTx, cmdFlexTestCloseOdds, cmdFlexTestCloseRound, cmdFlexTestActiveCredit, cmdFlexTestBettingSummary } from '../commands/stats';
 import { cmdBankBetting, cmdBankCarousel, cmdBankHelp, cmdAddBank, cmdShowBank, cmdManageBank, cmdSetAdminLink } from '../commands/account';
-import { cmdSetOddsCompact, cmdSetBetCompact, cmdSetTxCompact, cmdSetRoundCompact, cmdSetAcCompact, cmdSetSumCompact, cmdSetXCap, cmdSetDefMaxBet, cmdSetDefMinBet, cmdSetDefLim, cmdSetDefVig, cmdGetXCap, cmdGetDefMaxBet, cmdGetDefMinBet, cmdGetDefLim, cmdGetDefVig, cmdCompactPanel, cmdSettingsPanel, cmdGetRisk, cmdSetRisk, cmdGetDelay, cmdSetDelay, cmdGetMentionAll, cmdSetMentionAll } from '../commands/setup';
+import { cmdSetOddsCompact, cmdSetBetCompact, cmdSetTxCompact, cmdSetRoundCompact, cmdSetAcCompact, cmdSetAuCompact, cmdSetSumCompact, cmdSetXCap, cmdSetDefMaxBet, cmdSetDefMinBet, cmdSetDefLim, cmdSetDefVig, cmdGetXCap, cmdGetDefMaxBet, cmdGetDefMinBet, cmdGetDefLim, cmdGetDefVig, cmdCompactPanel, cmdSettingsPanel, cmdGetRisk, cmdSetRisk, cmdGetDelay, cmdSetDelay, cmdGetMentionAll, cmdSetMentionAll } from '../commands/setup';
 import { ReplyBuilder } from '../utils/response';
 import { generateCreditFlex } from '../flex/credit-flex';
-import { fetchAndSaveLineProfile } from '../platform/line-profile';
+import { fetchAndSaveLineProfile, forceSyncLineProfile } from '../platform/line-profile';
 import type { BettingRound, CommandResult, GroupType, LineMessage, Mention, ReplyContext, UserRole, UserState } from '../types';
 
 const mentionProfileFetchAttempted = new Set<string>();
@@ -50,13 +50,13 @@ interface CommandDef {
     pattern: RegExp;
     allowedRoles: UserRole[];
     allowedGroups: GroupType[];
-    handler: (ctx: CommandContext) => CommandResult;
+    handler: (ctx: CommandContext) => CommandResult | Promise<CommandResult>;
 }
 
 const ALL_ROLES: UserRole[] = ['CUSTOMER', 'ADMIN', 'MASTER'];
 const PRIVILEGED: UserRole[] = ['ADMIN', 'MASTER'];
 const BOTHGROUPS: GroupType[] = ['BETTING', 'BACKOFFICE'];
-const ALLGROUPS: GroupType[] = ['BETTING', 'NOTIFY', 'BACKOFFICE'];
+const ALLGROUPS: GroupType[] = ['BETTING', 'NOTIFY', 'BACKOFFICE', 'DM'];
 
 function handleBet(ctx: CommandContext): CommandResult {
     const m = ctx.match;
@@ -147,10 +147,10 @@ function buildCreditFlexRound(user: UserState, roundShortId: number) {
             };
         }
     }
-    if (!round) throw new Error(`❌ ไม่พบรอบ #r${roundShortId}`);
+    if (!round) throw new Error(`ไม่พบรอบ #r${roundShortId}`);
 
     const userBets = round.bets.filter(b => b.userId === user.userId && b.status !== 'VOID');
-    if (userBets.length === 0) throw new Error(`❌ คุณไม่มีเดิมพันในรอบ #r${roundShortId}`);
+    if (userBets.length === 0) throw new Error(`คุณไม่มีเดิมพันในรอบ #r${roundShortId}`);
 
     const isCompleted = round.status === 'COMPLETED';
     return generateCreditFlex({
@@ -188,13 +188,13 @@ function handleCreditRound(ctx: CommandContext): CommandResult {
 
 function handleCreditRoundOther(ctx: CommandContext): CommandResult {
     const target = getUserByShortId(parseInt(ctx.match[2]!, 10));
-    if (!target) throw new Error(`❌ ไม่พบ user #u${ctx.match[2]}`);
+    if (!target) throw new Error(`ไม่พบ user #u${ctx.match[2]}`);
     markUserActive(target);
     return flexResult(buildCreditFlexRound(target, parseInt(ctx.match[1]!, 10)));
 }
 
 function handleCreditRoundMention(ctx: CommandContext): CommandResult {
-    if (!ctx.mentions || ctx.mentions.length === 0) throw new Error('❌ ไม่พบการ mention user');
+    if (!ctx.mentions || ctx.mentions.length === 0) throw new Error('ไม่พบการ mention user');
     const roundShortId = parseInt(ctx.match[1]!, 10);
     const mention = ctx.mentions[0]!;
     let target: UserState | undefined;
@@ -202,9 +202,9 @@ function handleCreditRoundMention(ctx: CommandContext): CommandResult {
         target = getOrCreateUser(mention.userId, { platform: mention.platform, autoAdmin: false });
     } else if (mention.username) {
         target = getUserByTelegramUsername(mention.username);
-        if (!target) throw new Error(`❌ ไม่พบ user @${mention.username} ในระบบ (ต้องเคยทักมาก่อน)`);
+        if (!target) throw new Error(`ไม่พบ user @${mention.username} ในระบบ (ต้องเคยทักมาก่อน)`);
     } else {
-        throw new Error('❌ ไม่พบการ mention user');
+        throw new Error('ไม่พบการ mention user');
     }
     markUserActive(target);
     if (target.wasJustCreated) return buildWelcomeForTarget(target, ctx.groupId);
@@ -223,16 +223,16 @@ function handleCreditOther(ctx: CommandContext): CommandResult {
 }
 
 function handleCreditMention(ctx: CommandContext): CommandResult {
-    if (!ctx.mentions || ctx.mentions.length === 0) throw new Error('❌ ไม่พบการ mention user');
+    if (!ctx.mentions || ctx.mentions.length === 0) throw new Error('ไม่พบการ mention user');
     const mention = ctx.mentions[0]!;
     let target: UserState | undefined;
     if (mention.userId) {
         target = getOrCreateUser(mention.userId, { platform: mention.platform, autoAdmin: false });
     } else if (mention.username) {
         target = getUserByTelegramUsername(mention.username);
-        if (!target) throw new Error(`❌ ไม่พบ user @${mention.username} ในระบบ (ต้องเคยทักมาก่อน)`);
+        if (!target) throw new Error(`ไม่พบ user @${mention.username} ในระบบ (ต้องเคยทักมาก่อน)`);
     } else {
-        throw new Error('❌ ไม่พบการ mention user');
+        throw new Error('ไม่พบการ mention user');
     }
     markUserActive(target);
     if (target.wasJustCreated) return buildWelcomeForTarget(target, ctx.groupId);
@@ -247,20 +247,81 @@ function handleCreditFullOther(ctx: CommandContext): CommandResult {
 }
 
 function handleCreditFullMention(ctx: CommandContext): CommandResult {
-    if (!ctx.mentions || ctx.mentions.length === 0) throw new Error('❌ ไม่พบการ mention user');
+    if (!ctx.mentions || ctx.mentions.length === 0) throw new Error('ไม่พบการ mention user');
     const mention = ctx.mentions[0]!;
     let target: UserState | undefined;
     if (mention.userId) {
         target = getOrCreateUser(mention.userId, { platform: mention.platform, autoAdmin: false });
     } else if (mention.username) {
         target = getUserByTelegramUsername(mention.username);
-        if (!target) throw new Error(`❌ ไม่พบ user @${mention.username} ในระบบ (ต้องเคยทักมาก่อน)`);
+        if (!target) throw new Error(`ไม่พบ user @${mention.username} ในระบบ (ต้องเคยทักมาก่อน)`);
     } else {
-        throw new Error('❌ ไม่พบการ mention user');
+        throw new Error('ไม่พบการ mention user');
     }
     markUserActive(target);
     if (target.wasJustCreated) return buildWelcomeForTarget(target, ctx.groupId);
     return flexResult(buildCreditFlex(target));
+}
+
+async function doSyncProfile(target: UserState, groupId: string): Promise<CommandResult> {
+    const status = await forceSyncLineProfile(target, groupId);
+    if (status === 'not_line') return ReplyBuilder.create().text('❌ sync ได้เฉพาะ LINE user เท่านั้น').build();
+    if (status === 'fail') return ReplyBuilder.create().text(`❌ ดึงข้อมูลจาก LINE ไม่ได้ (อาจออกกลุ่มไปแล้ว)`).build();
+    const name = target.displayName ?? `#u${target.shortId}`;
+    const flexes = buildCreditFlex(target);
+    return addFlexes(ReplyBuilder.create().text(`✅ sync ${name} แล้ว`), flexes).build();
+}
+
+async function handleSyncProfile(ctx: CommandContext): Promise<CommandResult> {
+    return doSyncProfile(ctx.sender, ctx.groupId);
+}
+
+async function handleSyncProfileOther(ctx: CommandContext): Promise<CommandResult> {
+    const target = getUserByShortId(parseInt(ctx.match[1]!, 10));
+    if (!target) throw new Error(`ไม่พบ user #u${ctx.match[1]}`);
+    return doSyncProfile(target, ctx.groupId);
+}
+
+async function handleSyncProfileMention(ctx: CommandContext): Promise<CommandResult> {
+    if (!ctx.mentions || ctx.mentions.length === 0) throw new Error('ไม่พบการ mention user');
+    const mention = ctx.mentions[0]!;
+    let target: UserState | undefined;
+    if (mention.userId) {
+        target = getOrCreateUser(mention.userId, { platform: mention.platform, autoAdmin: false });
+    } else if (mention.username) {
+        target = getUserByTelegramUsername(mention.username);
+        if (!target) throw new Error(`ไม่พบ user @${mention.username} ในระบบ`);
+    } else {
+        throw new Error('ไม่พบการ mention user');
+    }
+    return doSyncProfile(target, ctx.groupId);
+}
+
+function handleSetRoleMention(ctx: CommandContext): CommandResult {
+    if (!ctx.mentions || ctx.mentions.length === 0) throw new Error('ไม่พบการ mention user');
+    const roleStr = ctx.text.split(/\s+/)[0]!.toLowerCase();
+    const role: UserRole =
+        roleStr === 'admin' ? 'ADMIN' :
+        roleStr === 'master' ? 'MASTER' : 'CUSTOMER';
+
+    const mention = ctx.mentions[0]!;
+    let target: UserState | undefined;
+    if (mention.userId) {
+        target = getOrCreateUser(mention.userId, { platform: mention.platform, autoAdmin: false });
+    } else if (mention.username) {
+        target = getUserByTelegramUsername(mention.username);
+        if (!target) throw new Error(`ไม่พบ user @${mention.username} ในระบบ (ต้องเคยทักมาก่อน)`);
+    } else {
+        throw new Error('ไม่พบการ mention user');
+    }
+
+    target.role = role;
+    saveUser(target);
+    const name = target.displayName ?? (target.telegramUsername ? `@${target.telegramUsername}` : '');
+    const namePart = name ? ` ${name}` : '';
+    return ReplyBuilder.create()
+        .text(`✅ #u${target.shortId}${namePart} role: ${role}`)
+        .build();
 }
 
 function handleResult(ctx: CommandContext): CommandResult {
@@ -269,8 +330,10 @@ function handleResult(ctx: CommandContext): CommandResult {
 }
 
 const commands: CommandDef[] = [
-    { pattern: /^#u(\d+)([+\-=])(\d+)$/i, allowedRoles: PRIVILEGED, allowedGroups: ["BACKOFFICE"], handler: ctx => manageCredit(ctx.text) },
-    { pattern: /^#u(\d+)$/i, allowedRoles: PRIVILEGED, allowedGroups: ["BACKOFFICE"], handler: ctx => cmdUserInfo(parseInt(ctx.match[1]!)) },
+    { pattern: /^#u?(\d+)([+\-=])(\d+)$/i, allowedRoles: PRIVILEGED, allowedGroups: ["BACKOFFICE"], handler: ctx => manageCredit(ctx.text) },
+    { pattern: /^#u?(\d+)$/i, allowedRoles: PRIVILEGED, allowedGroups: ["BACKOFFICE"], handler: ctx => cmdUserInfo(parseInt(ctx.match[1]!)) },
+    { pattern: /^master\s+(?!#u\d+$).+/i, allowedRoles: ['MASTER'], allowedGroups: ALLGROUPS, handler: handleSetRoleMention },
+    { pattern: /^(admin|customer)\s+(?!#u\d+$).+/i, allowedRoles: PRIVILEGED, allowedGroups: ALLGROUPS, handler: handleSetRoleMention },
     { pattern: /^master\s+#u(\d+)$/i, allowedRoles: ['MASTER'], allowedGroups: ALLGROUPS, handler: ctx => setRole(ctx.text) },
     { pattern: /^(admin|customer)\s+#u(\d+)$/i, allowedRoles: PRIVILEGED, allowedGroups: ALLGROUPS, handler: ctx => setRole(ctx.text) },
 
@@ -304,6 +367,7 @@ const commands: CommandDef[] = [
     { pattern: /^tfc=([01])$/i, allowedRoles: PRIVILEGED, allowedGroups: ["BACKOFFICE"], handler: ctx => cmdSetTxCompact(ctx.match[1] === '1') },
     { pattern: /^rfc=([01])$/i, allowedRoles: PRIVILEGED, allowedGroups: ["BACKOFFICE"], handler: ctx => cmdSetRoundCompact(ctx.match[1] === '1') },
     { pattern: /^acfc=([01])$/i, allowedRoles: PRIVILEGED, allowedGroups: ["BACKOFFICE"], handler: ctx => cmdSetAcCompact(ctx.match[1] === '1') },
+    { pattern: /^aucp=([01])$/i, allowedRoles: PRIVILEGED, allowedGroups: ["BACKOFFICE"], handler: ctx => cmdSetAuCompact(ctx.match[1] === '1') },
     { pattern: /^sumfc=([01])$/i, allowedRoles: PRIVILEGED, allowedGroups: ["BACKOFFICE"], handler: ctx => cmdSetSumCompact(ctx.match[1] === '1') },
     { pattern: /^all$/i, allowedRoles: PRIVILEGED, allowedGroups: ["BACKOFFICE"], handler: () => cmdGetMentionAll() },
     { pattern: /^all=([01])$/i, allowedRoles: PRIVILEGED, allowedGroups: ["BACKOFFICE"], handler: ctx => cmdSetMentionAll(ctx.match[1] === '1') },
@@ -327,6 +391,8 @@ const commands: CommandDef[] = [
     { pattern: /^extx$/i, allowedRoles: PRIVILEGED, allowedGroups: ['BACKOFFICE'], handler: () => cmdExportTx() },
     { pattern: /^ac$/i, allowedRoles: PRIVILEGED, allowedGroups: ['BACKOFFICE'], handler: () => cmdActiveCredit() },
     { pattern: /^exac$/i, allowedRoles: PRIVILEGED, allowedGroups: ['BACKOFFICE'], handler: () => cmdExportAc() },
+    { pattern: /^au$/i, allowedRoles: PRIVILEGED, allowedGroups: ['BACKOFFICE'], handler: () => cmdAllUsers() },
+    { pattern: /^auex$/i, allowedRoles: PRIVILEGED, allowedGroups: ['BACKOFFICE'], handler: () => cmdExportAllUsers() },
     { pattern: /^exab$/i, allowedRoles: PRIVILEGED, allowedGroups: ['BACKOFFICE'], handler: () => cmdExportBetting() },
     { pattern: /^sum$/i, allowedRoles: PRIVILEGED, allowedGroups: ['BACKOFFICE'], handler: () => cmdBettingSummary() },
     { pattern: /^exsum$/i, allowedRoles: PRIVILEGED, allowedGroups: ['BACKOFFICE'], handler: () => cmdExportSum() },
@@ -343,6 +409,9 @@ const commands: CommandDef[] = [
     { pattern: /^b$/i, allowedRoles: PRIVILEGED, allowedGroups: ['BACKOFFICE'], handler: () => cmdBettingBoard() },
     { pattern: /^h$/i, allowedRoles: PRIVILEGED, allowedGroups: ["BACKOFFICE"], handler: () => cmdHelp() },
 
+    { pattern: /^c0\s+(?!#u\d+$).+/i, allowedRoles: PRIVILEGED, allowedGroups: ALLGROUPS, handler: handleSyncProfileMention },
+    { pattern: /^c0\s+#u(\d+)$/i, allowedRoles: PRIVILEGED, allowedGroups: ALLGROUPS, handler: handleSyncProfileOther },
+    { pattern: /^c0$/i, allowedRoles: ALL_ROLES, allowedGroups: ALLGROUPS, handler: handleSyncProfile },
     { pattern: /^c\s+(?!#u\d+$).+/i, allowedRoles: PRIVILEGED, allowedGroups: ALLGROUPS, handler: handleCreditMention },
     { pattern: /^c\s+#u(\d+)$/i, allowedRoles: PRIVILEGED, allowedGroups: ALLGROUPS, handler: handleCreditOther },
     { pattern: /^c(\d+)\s+(?!#u\d+$).+/i, allowedRoles: PRIVILEGED, allowedGroups: ALLGROUPS, handler: handleCreditRoundMention },
@@ -367,7 +436,7 @@ const commands: CommandDef[] = [
     { pattern: /^([ดง])\s*(\d+)$|^(\d+)\s*([ดง])$/, allowedRoles: ["CUSTOMER"], allowedGroups: ['BETTING'], handler: handleBet },
 ];
 
-export function dispatch(
+export async function dispatch(
     userId: string,
     groupId: string,
     text: string,
@@ -375,7 +444,7 @@ export function dispatch(
     groupType: GroupType,
     mentions?: Mention[],
     replyContext?: ReplyContext,
-): CommandResult | null {
+): Promise<CommandResult | null> {
     text = text.trim();
     for (const cmd of commands) {
         const match = text.match(cmd.pattern);
@@ -397,7 +466,7 @@ export function dispatch(
         }
 
         try {
-            return cmd.handler({ userId, groupId, text, match, sender, groupType, mentions, replyContext: replyContext! });
+            return await cmd.handler({ userId, groupId, text, match, sender, groupType, mentions, replyContext: replyContext! });
         } catch (e: any) {
             return ReplyBuilder.create()
                 .text(`❌ ${e.message}`)

@@ -24,23 +24,24 @@ export function registerGroup(
     type: GroupType,
     name: string = '',
 ): CommandResult {
-    if (SystemState.allowedGroups.has(groupId)) {
-        const existing = SystemState.allowedGroups.get(groupId)!;
-        const existingLabel =
-            existing.type === 'BETTING' ? 'BETTING (รับแทง)'
-                : existing.type === 'NOTIFY' ? 'NOTIFY (แจ้งเตือน Admin)'
-                    : 'BACKOFFICE (จัดการ)';
-        return ReplyBuilder.create().text(`✅ กลุ่มนี้ลงทะเบียนแล้วเป็น ${existingLabel}`).build();
+    const typeLabel = (t: GroupType) =>
+        t === 'BETTING' ? 'BETTING (รับแทง)'
+            : t === 'NOTIFY' ? 'NOTIFY (แจ้งเตือน Admin)'
+                : 'BACKOFFICE (จัดการ)';
+
+    const existing = SystemState.allowedGroups.get(groupId);
+    if (existing && existing.type === type) {
+        return ReplyBuilder.create().text(`✅ กลุ่มนี้ลงทะเบียนแล้วเป็น ${typeLabel(type)}`).build();
     }
 
+    const isUpdate = !!existing;
     SystemState.allowedGroups.set(groupId, { type, platform });
     saveGroup({ id: groupId, platform, type, name, createdAt: Date.now() });
 
-    const typeLabel =
-        type === 'BETTING' ? 'BETTING (รับแทง)'
-            : type === 'NOTIFY' ? 'NOTIFY (แจ้งเตือน Admin)'
-                : 'BACKOFFICE (จัดการ)';
-    return ReplyBuilder.create().text(`✅ ลงทะเบียนกลุ่ม ${typeLabel} เรียบร้อย!`).build();
+    const msg = isUpdate
+        ? `✅ เปลี่ยนกลุ่มจาก ${typeLabel(existing!.type)} → ${typeLabel(type)} เรียบร้อย!`
+        : `✅ ลงทะเบียนกลุ่ม ${typeLabel(type)} เรียบร้อย!`;
+    return ReplyBuilder.create().text(msg).build();
 }
 
 export function cmdSetOddsCompact(enable: boolean): CommandResult {
@@ -198,6 +199,15 @@ export function cmdSetAcCompact(enable: boolean): CommandResult {
     return ReplyBuilder.create().text(`✅ Active Credit Flex Mode: ${mode}`).build();
 }
 
+export function cmdSetAuCompact(enable: boolean): CommandResult {
+    SystemState.auCompact = enable;
+    saveSystemConfig('au_compact', enable ? '1' : '0');
+    const mode = enable
+        ? 'Compact — ข้อความอย่างเดียว รองรับ ~1,296 คน'
+        : 'Normal — รูปโปรไฟล์ + กล่องสี รองรับ ~180 คน';
+    return ReplyBuilder.create().text(`✅ All Users Flex Mode: ${mode}`).build();
+}
+
 export function cmdCompactPanel(): CommandResult {
     const bubble = generateCompactFlex({
         ofc:        SystemState.oddsCompact,
@@ -205,6 +215,7 @@ export function cmdCompactPanel(): CommandResult {
         tfc:        SystemState.txCompact,
         rfc:        SystemState.roundCompact,
         acfc:       SystemState.acCompact,
+        aucp:       SystemState.auCompact,
         sumfc:      SystemState.sumCompact,
         mentionAll: SystemState.mentionAll,
     });
