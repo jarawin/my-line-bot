@@ -34,6 +34,10 @@ function parseAddBankArgs(text: string): { bank: string; name: string; number: s
 
 function officialBankText(account: BankAccount): string {
     const adminLink = SystemState.adminLink;
+    if (account.bank == account.name && account.bank == "-"){
+        return `ฝากถอน คลิกลิ้งนี้ >>\n${adminLink}`;
+    }
+    
     const base = `ธนาคาร: ${account.bank}\nชื่อบัญชี: ${account.name}\nเลขบัญชี: ${account.number}`;
     if (!adminLink) return base;
     return `${base}\n\nเมื่อโอนเงินแล้ว ส่งสลิปมาให้แอดมินที่นี่ >>\n${adminLink}`;

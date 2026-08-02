@@ -1,0 +1,35 @@
+# fly.toml app configuration file generated for bluebullbot-p1 on 2026-07-02T13:08:45+07:00
+#
+# See https://fly.io/docs/reference/configuration/ for information about how to use this file.
+#
+
+app = 'bluebullbot-p1'
+primary_region = 'nrt'
+
+[deploy]
+  strategy = 'immediate'
+
+[env]
+  BACKUP_DIR = '/app/data/backups'
+  DB_PATH = '/app/data/betting.sqlite'
+  EXPORT_DIR = '/app/data/exports'
+  IMAGE_DIR = '/app/data/images'
+  SERVER_URL = 'https://bluebullbot-p1.fly.dev'
+  STATIC_IMAGE_DIR = '/app/static-images'
+
+[[mounts]]
+  source = 'bot_data_p1'
+  destination = '/app/data'
+
+[http_service]
+  internal_port = 3000
+  force_https = true
+  auto_stop_machines = 'stop'
+  auto_start_machines = true
+  min_machines_running = 1
+  processes = ['app']
+
+[[vm]]
+  memory = '512mb'
+  cpu_kind = 'shared'
+  cpus = 1

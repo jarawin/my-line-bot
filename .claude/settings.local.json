@@ -27,7 +27,17 @@
       "Bash(grep -l \"from.*flex\\\\|from.*utils\\\\|from.*commands\\\\|from.*platform\" /Users/jarawin/my-line-bot/src/**/*.ts)",
       "Bash(grep -l \"export\" /Users/jarawin/my-line-bot/src/platform/*.ts)",
       "Read(//Users/jarawin/my-line-bot/**)",
-      "Bash(done)"
+      "Bash(done)",
+      "Bash(echo \"---exit $?---\")",
+      "Bash(fly version *)",
+      "Bash(fly status *)",
+      "Bash(fly volumes *)",
+      "Bash(rsync -a --delete recovered/v5/src/ src/)",
+      "Bash(rsync -a --delete recovered/v5/scripts/ scripts/)",
+      "Bash(git add *)",
+      "Bash(git commit -m ' *)",
+      "Bash(fly deploy *)",
+      "Bash(fly logs *)"
     ]
   }
 }
