@@ -307,6 +307,19 @@ async function handleMemberJoined(event: any, wID: number): Promise<void> {
             continue;
         }
 
+        if (!SystemState.welcomeEnabled) {
+            SystemState.recentJoins.add(member.userId);
+            printEventLog('LINE', wID, '·', 'JOIN', `${userShort} (${userName})`, undefined, `welcome off evtId:${evtId}`);
+            if (isPrivilegedGroup && user.role !== 'MASTER' && autoPromoted) {
+                const notifyMsg = `📥 #u${user.shortId} ${user.displayName ?? member.userId.substring(0, 10)}\nเข้ากลุ่ม ${groupType}\n→ ตั้งเป็น ADMIN อัตโนมัติ`;
+                queueMicrotask(async () => {
+                    await pushToLineNotifyGroups(notifyMsg);
+                    await notifyAllTelegramGroups([{ topic: 'Auto Promote', message: notifyMsg, level: 'INFO' }]);
+                });
+            }
+            continue;
+        }
+
         // Build greeting: no showWelcome for privileged groups
         const greeting = isNew ? 'ยินดีต้อนรับ {u0} 🎉' : 'ยินดีต้อนรับกลับมาอีกครั้ง {u0}';
         const flexes = generateCreditFlex({ user, transactions: [], currentRound: null, settledRound: null, showWelcome: !isPrivilegedGroup });
