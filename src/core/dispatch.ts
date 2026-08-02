@@ -7,7 +7,7 @@ import { manageCredit, setRole, cmdUserInfo } from '../commands/user';
 import { cmdUserList, cmdBettingBoard, cmdListAdmins, cmdHelp, cmdHowToPlay } from '../commands/info';
 import { cmdStats, cmdTx, cmdExportTx, cmdActiveCredit, cmdExportAc, cmdAllUsers, cmdExportAllUsers, cmdExportBetting, cmdBettingSummary, cmdExportSum, cmdFlexTestBetHistory, cmdFlexTestTx, cmdFlexTestCloseOdds, cmdFlexTestCloseRound, cmdFlexTestActiveCredit, cmdFlexTestBettingSummary } from '../commands/stats';
 import { cmdBankBetting, cmdBankCarousel, cmdBankHelp, cmdAddBank, cmdShowBank, cmdManageBank, cmdSetAdminLink } from '../commands/account';
-import { cmdSetOddsCompact, cmdSetBetCompact, cmdSetTxCompact, cmdSetRoundCompact, cmdSetAcCompact, cmdSetAuCompact, cmdSetSumCompact, cmdSetXCap, cmdSetDefMaxBet, cmdSetDefMinBet, cmdSetDefLim, cmdSetDefVig, cmdGetXCap, cmdGetDefMaxBet, cmdGetDefMinBet, cmdGetDefLim, cmdGetDefVig, cmdCompactPanel, cmdSettingsPanel, cmdGetRisk, cmdSetRisk, cmdGetDelay, cmdSetDelay, cmdGetMentionAll, cmdSetMentionAll } from '../commands/setup';
+import { cmdSetOddsCompact, cmdSetBetCompact, cmdSetTxCompact, cmdSetRoundCompact, cmdSetAcCompact, cmdSetAuCompact, cmdSetSumCompact, cmdSetXCap, cmdSetDefMaxBet, cmdSetDefMinBet, cmdSetDefLim, cmdSetDefVig, cmdGetXCap, cmdGetDefMaxBet, cmdGetDefMinBet, cmdGetDefLim, cmdGetDefVig, cmdCompactPanel, cmdSettingsPanel, cmdGetRisk, cmdSetRisk, cmdGetDelay, cmdSetDelay, cmdGetMentionAll, cmdSetMentionAll, cmdGetWelcome, cmdSetWelcome } from '../commands/setup';
 import { ReplyBuilder } from '../utils/response';
 import { generateCreditFlex } from '../flex/credit-flex';
 import { fetchAndSaveLineProfile, forceSyncLineProfile } from '../platform/line-profile';
@@ -30,6 +30,7 @@ function buildWelcomeForTarget(target: UserState, groupId: string): CommandResul
         mentionProfileFetchAttempted.add(target.userId);
         queueMicrotask(() => { fetchAndSaveLineProfile(target, groupId); });
     }
+    if (!SystemState.welcomeEnabled) return ReplyBuilder.create().build();
     const flexes = generateCreditFlex({ user: target, transactions: [], currentRound: null, settledRound: null, showWelcome: true });
     const rb = ReplyBuilder.create().textV2UserMention(target.userId, 'ยินดีต้อนรับ {u0} 🎉');
     return addFlexes(rb, flexes).build();
@@ -371,6 +372,8 @@ const commands: CommandDef[] = [
     { pattern: /^sumfc=([01])$/i, allowedRoles: PRIVILEGED, allowedGroups: ["BACKOFFICE"], handler: ctx => cmdSetSumCompact(ctx.match[1] === '1') },
     { pattern: /^all$/i, allowedRoles: PRIVILEGED, allowedGroups: ["BACKOFFICE"], handler: () => cmdGetMentionAll() },
     { pattern: /^all=([01])$/i, allowedRoles: PRIVILEGED, allowedGroups: ["BACKOFFICE"], handler: ctx => cmdSetMentionAll(ctx.match[1] === '1') },
+    { pattern: /^welcome$/i, allowedRoles: PRIVILEGED, allowedGroups: ["BACKOFFICE"], handler: () => cmdGetWelcome() },
+    { pattern: /^welcome=([01])$/i, allowedRoles: PRIVILEGED, allowedGroups: ["BACKOFFICE"], handler: ctx => cmdSetWelcome(ctx.match[1] === '1') },
     { pattern: /^xcap$/i, allowedRoles: PRIVILEGED, allowedGroups: ["BACKOFFICE"], handler: () => cmdGetXCap() },
     { pattern: /^maxbet$/i, allowedRoles: PRIVILEGED, allowedGroups: ["BACKOFFICE"], handler: () => cmdGetDefMaxBet() },
     { pattern: /^minbet$/i, allowedRoles: PRIVILEGED, allowedGroups: ["BACKOFFICE"], handler: () => cmdGetDefMinBet() },

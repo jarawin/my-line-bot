@@ -7,6 +7,7 @@ export interface SettingsState {
     adminLink: string;
     riskThreshold: number;
     betDelayMs: number;
+    welcomeEnabled: boolean;
 }
 
 function valueRow(label: string, value: string, copyText: string) {
@@ -67,6 +68,7 @@ export function generateSettingsFlex(s: SettingsState): unknown {
         { label: 'เพดานเสีย', value: xcapLabel, copy: 'xcap=' },
         { label: 'Risk Alert', value: riskLabel, copy: 'risk=' },
         { label: 'Bet Delay', value: `${s.betDelayMs.toLocaleString('en-US')} ms`, copy: 'delay=' },
+        { label: 'Welcome', value: s.welcomeEnabled ? '🔔 เปิด' : '🔕 ปิด', copy: 'welcome=' },
         { label: 'Admin Link', value: linkLabel, copy: 'al=' },
     ];
 

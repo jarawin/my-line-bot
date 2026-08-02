@@ -40,6 +40,7 @@ interface SystemStateType {
     auCompact: boolean;
     sumCompact: boolean;
     mentionAll: boolean;
+    welcomeEnabled: boolean;
     xcap: number;           // ยอดเสียสูงสุดที่รับได้ต่อราคา (0 = ไม่จำกัด)
     defMaxBet: number;      // default สูงสุดต่อไม้
     defMinBet: number;      // default ขั้นต่ำต่อไม้
@@ -73,6 +74,7 @@ export const SystemState: SystemStateType = {
     auCompact: false,
     sumCompact: false,
     mentionAll: true,
+    welcomeEnabled: true,
     xcap: 0,
     defMaxBet: 20000,
     defMinBet: 20,

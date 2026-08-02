@@ -22,6 +22,7 @@ export function tryWelcomeUser(user: UserState, groupId: string): CommandResult 
         profileFetchAttempted.add(user.userId);
         queueMicrotask(() => { fetchAndSaveLineProfile(user, groupId); });
     }
+    if (!SystemState.welcomeEnabled) return ReplyBuilder.create().build();
     const flexes = generateCreditFlex({ user, transactions: [], currentRound: null, settledRound: null, showWelcome: true });
     const rb = ReplyBuilder.create().textV2UserMention(user.userId, 'ยินดีต้อนรับ {u0} 🎉');
     for (const f of flexes) rb.flex(f.contents, f.altText ?? `#u${user.shortId} 💰 ${user.credit}`);

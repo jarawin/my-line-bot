@@ -190,6 +190,18 @@ export function cmdSetMentionAll(enable: boolean): CommandResult {
     return ReplyBuilder.create().text(label).build();
 }
 
+export function cmdGetWelcome(): CommandResult {
+    const status = SystemState.welcomeEnabled ? '🔔 เปิด (ต้อนรับสมาชิกใหม่)' : '🔕 ปิด (ไม่ต้อนรับสมาชิกใหม่)';
+    return ReplyBuilder.create().text(`welcome: ${status}`).build();
+}
+
+export function cmdSetWelcome(enable: boolean): CommandResult {
+    SystemState.welcomeEnabled = enable;
+    saveSystemConfig('welcome_enabled', enable ? '1' : '0');
+    const label = enable ? '✅ เปิดต้อนรับสมาชิกใหม่แล้ว' : '✅ ปิดต้อนรับสมาชิกใหม่แล้ว';
+    return ReplyBuilder.create().text(label).build();
+}
+
 export function cmdSetAcCompact(enable: boolean): CommandResult {
     SystemState.acCompact = enable;
     saveSystemConfig('ac_compact', enable ? '1' : '0');
@@ -232,6 +244,7 @@ export function cmdSettingsPanel(): CommandResult {
         adminLink:      SystemState.adminLink,
         riskThreshold:  SystemState.riskThreshold,
         betDelayMs:     SystemState.betDelayMs,
+        welcomeEnabled: SystemState.welcomeEnabled,
     });
     return ReplyBuilder.create().flex(bubble, '⚙️ Settings').build();
 }
