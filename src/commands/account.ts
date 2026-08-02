@@ -37,7 +37,7 @@ function officialBankText(account: BankAccount): string {
     if (account.bank == account.name && account.bank == "-"){
         return `ฝากถอน คลิกลิ้งนี้ >>\n${adminLink}`;
     }
-    
+
     const base = `ธนาคาร: ${account.bank}\nชื่อบัญชี: ${account.name}\nเลขบัญชี: ${account.number}`;
     if (!adminLink) return base;
     return `${base}\n\nเมื่อโอนเงินแล้ว ส่งสลิปมาให้แอดมินที่นี่ >>\n${adminLink}`;
@@ -49,7 +49,9 @@ export function cmdBankBetting(): CommandResult {
     const builder = ReplyBuilder.create();
     if (activeBank.imageUrl) builder.image(activeBank.imageUrl);
     builder.text(officialBankText(activeBank));
-    builder.text(activeBank.number);
+    if (activeBank.number != '-') {
+        builder.text(activeBank.number);
+    }
     return builder.build();
 }
 

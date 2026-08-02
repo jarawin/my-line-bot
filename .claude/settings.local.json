@@ -37,7 +37,8 @@
       "Bash(git add *)",
       "Bash(git commit -m ' *)",
       "Bash(fly deploy *)",
-      "Bash(fly logs *)"
+      "Bash(fly logs *)",
+      "Bash(bunx tsc *)"
     ]
   }
 }
