@@ -1,8 +1,0 @@
-
-
-fly secrets set LINE_CHANNEL_ACCESS_TOKEN=QLQ/+6Cg2TsFRJe+5yssNk+/YHALOM0HHx5XsGz7iW3CHcojV+i9286fq4x1nH2i3yBClr9QQXunK/C784wfCWStnXJhJOzTf/Dfu2Uxp0q+2mQ1K3HRdG958blB1qEDbYC/f7sH7UCXEfQgpg3QkgdB04t89/1O/w1cDnyilFU= -a bluebullbot-p1
-fly secrets set TELEGRAM_BOT_TOKEN=8992759825:AAFbd0LNHS2zX2D1p5nMHwuuATgwSwJd2Bo -a bluebullbot-p1
-fly secrets set SERVER_URL=https://bluebullbot-p1.fly.dev -a bluebullbot-p1
-
-fly status -a bluebullbot-p1
-fly logs -a bluebullbot-p1
