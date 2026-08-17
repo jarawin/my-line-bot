@@ -162,17 +162,6 @@ function buildCreditFlexRound(user: UserState, roundShortId: number) {
     });
 }
 
-function buildCreditFlexFull(user: UserState) {
-    const transactions = getLastTransactions(user.userId, 999);
-    return generateCreditFlex({
-        user,
-        transactions,
-        currentRound: null,
-        settledRound: null,
-        allTransactions: true,
-    });
-}
-
 function buildCreditFlexBalance(user: UserState) {
     return generateCreditFlex({
         user,
@@ -195,7 +184,7 @@ function buildCreditFlexTx(user: UserState) {
 }
 
 function handleCredit(ctx: CommandContext): CommandResult {
-    const flexes = buildCreditFlexFull(ctx.sender);
+    const flexes = buildCreditFlexBalance(ctx.sender);
     const rb = addFlexes(ReplyBuilder.create(), flexes);
     const round = SystemState.currentRound;
     if (round && round.bets.some(b => b.userId === ctx.sender.userId && b.status !== 'VOID')) {
@@ -475,7 +464,7 @@ const commands: CommandDef[] = [
     { pattern: /^cc$/i, allowedRoles: ['CUSTOMER'], allowedGroups: ALLGROUPS, handler: handleCreditFull },
     { pattern: /^ccc\s+(?!#u\d+$).+/i, allowedRoles: PRIVILEGED, allowedGroups: ALLGROUPS, handler: handleCreditTxMention },
     { pattern: /^ccc\s+#u(\d+)$/i, allowedRoles: PRIVILEGED, allowedGroups: ALLGROUPS, handler: handleCreditTxOther },
-    { pattern: /^ccc$/i, allowedRoles: PRIVILEGED, allowedGroups: ALLGROUPS, handler: handleCreditTx },
+    { pattern: /^ccc$/i, allowedRoles: ALL_ROLES, allowedGroups: ALLGROUPS, handler: handleCreditTx },
 
     { pattern: /^ว$/i, allowedRoles: ALL_ROLES, allowedGroups: ALLGROUPS, handler: () => cmdHowToPlay() },
 
