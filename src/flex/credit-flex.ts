@@ -337,10 +337,11 @@ export interface CreditFlexInput {
     settledRound: BettingRound | null;
     allTransactions?: boolean;
     showWelcome?: boolean;
+    showEmptyTxNotice?: boolean;
 }
 
 export function generateCreditFlex(input: CreditFlexInput): LineMessage[] {
-    const { user, transactions, currentRound, settledRound, allTransactions = false, showWelcome = false } = input;
+    const { user, transactions, currentRound, settledRound, allTransactions = false, showWelcome = false, showEmptyTxNotice = false } = input;
 
     const isPrivileged = user.role === 'ADMIN' || user.role === 'MASTER';
 
@@ -493,6 +494,10 @@ export function generateCreditFlex(input: CreditFlexInput): LineMessage[] {
 
     // ── Body rows — current round pending bets ────────────────────────────
     const bodyRows: unknown[] = [];
+
+    if (showEmptyTxNotice && txs.length === 0) {
+        bodyRows.push({ type: 'text', size: 'sm', color: '#999999', align: 'center', text: 'ไม่มีประวัติธุรกรรม' });
+    }
 
     // Unsettled (pending) bets in current round
     if (currentRound && currentRound.status !== 'COMPLETED') {

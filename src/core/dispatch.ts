@@ -173,6 +173,27 @@ function buildCreditFlexFull(user: UserState) {
     });
 }
 
+function buildCreditFlexBalance(user: UserState) {
+    return generateCreditFlex({
+        user,
+        transactions: [],
+        currentRound: null,
+        settledRound: null,
+    });
+}
+
+function buildCreditFlexTx(user: UserState) {
+    const transactions = getLastTransactions(user.userId, 999);
+    return generateCreditFlex({
+        user,
+        transactions,
+        currentRound: null,
+        settledRound: null,
+        allTransactions: true,
+        showEmptyTxNotice: true,
+    });
+}
+
 function handleCredit(ctx: CommandContext): CommandResult {
     const flexes = buildCreditFlexFull(ctx.sender);
     const rb = addFlexes(ReplyBuilder.create(), flexes);
@@ -220,7 +241,7 @@ function handleCreditOther(ctx: CommandContext): CommandResult {
     const target = getUserByShortId(parseInt(ctx.match[1]!, 10));
     if (!target) throw new Error(`ไม่พบ user #u${ctx.match[1]}`);
     markUserActive(target);
-    return flexResult(buildCreditFlexFull(target));
+    return flexResult(buildCreditFlexBalance(target));
 }
 
 function handleCreditMention(ctx: CommandContext): CommandResult {
@@ -237,7 +258,35 @@ function handleCreditMention(ctx: CommandContext): CommandResult {
     }
     markUserActive(target);
     if (target.wasJustCreated) return buildWelcomeForTarget(target, ctx.groupId);
-    return flexResult(buildCreditFlexFull(target));
+    return flexResult(buildCreditFlexBalance(target));
+}
+
+function handleCreditTx(ctx: CommandContext): CommandResult {
+    return flexResult(buildCreditFlexTx(ctx.sender));
+}
+
+function handleCreditTxOther(ctx: CommandContext): CommandResult {
+    const target = getUserByShortId(parseInt(ctx.match[1]!, 10));
+    if (!target) throw new Error(`ไม่พบ user #u${ctx.match[1]}`);
+    markUserActive(target);
+    return flexResult(buildCreditFlexTx(target));
+}
+
+function handleCreditTxMention(ctx: CommandContext): CommandResult {
+    if (!ctx.mentions || ctx.mentions.length === 0) throw new Error('ไม่พบการ mention user');
+    const mention = ctx.mentions[0]!;
+    let target: UserState | undefined;
+    if (mention.userId) {
+        target = getOrCreateUser(mention.userId, { platform: mention.platform, autoAdmin: false });
+    } else if (mention.username) {
+        target = getUserByTelegramUsername(mention.username);
+        if (!target) throw new Error(`ไม่พบ user @${mention.username} ในระบบ (ต้องเคยทักมาก่อน)`);
+    } else {
+        throw new Error('ไม่พบการ mention user');
+    }
+    markUserActive(target);
+    if (target.wasJustCreated) return buildWelcomeForTarget(target, ctx.groupId);
+    return flexResult(buildCreditFlexTx(target));
 }
 
 function handleCreditFullOther(ctx: CommandContext): CommandResult {
@@ -424,6 +473,9 @@ const commands: CommandDef[] = [
     { pattern: /^cc\s+(?!#u\d+$).+/i, allowedRoles: PRIVILEGED, allowedGroups: ALLGROUPS, handler: handleCreditFullMention },
     { pattern: /^cc\s+#u(\d+)$/i, allowedRoles: PRIVILEGED, allowedGroups: ALLGROUPS, handler: handleCreditFullOther },
     { pattern: /^cc$/i, allowedRoles: ['CUSTOMER'], allowedGroups: ALLGROUPS, handler: handleCreditFull },
+    { pattern: /^ccc\s+(?!#u\d+$).+/i, allowedRoles: PRIVILEGED, allowedGroups: ALLGROUPS, handler: handleCreditTxMention },
+    { pattern: /^ccc\s+#u(\d+)$/i, allowedRoles: PRIVILEGED, allowedGroups: ALLGROUPS, handler: handleCreditTxOther },
+    { pattern: /^ccc$/i, allowedRoles: PRIVILEGED, allowedGroups: ALLGROUPS, handler: handleCreditTx },
 
     { pattern: /^ว$/i, allowedRoles: ALL_ROLES, allowedGroups: ALLGROUPS, handler: () => cmdHowToPlay() },
 
