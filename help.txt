@@ -9,7 +9,7 @@ npm run webhook
 # ------- การตั้งค่าการใช้งานบอทครั้งแรก -------
 
 # ตั้งค่ากลุ่มหน้าบ้าน
-# 1. ดึงไลน์บอทเข้ากลุ่ม
+# 1. ดึงไลน์บอทเข้ากลุ่มxw
 # 2. ใช้คำสั่งตั้งค่าให้เราเป็นแอดมินคนแรกของไลน์ "FM"
 # 3. ใช้คำสั่งตั้งค่ากลุ่มนี้ให้เป็นกลุ่มหน้าบ้าน "betgroup"
 
@@ -28,8 +28,11 @@ git add -A
 git commit -m ""
 
 # deploy ไปยัง fly.io
-```fly deploy --config bot_demo.toml -a my-line-bot-demo --ha=false```
+fly deploy --config bot_p1.toml -a bluebullbot-p1 --ha=false
 
 # ตรวจสอบผลลัพธ์
 fly status -a my-line-bot-demo
 fly logs -a my-line-bot-demo
+
+# ------- ขั้นตอนดีพอยขึ้น Fly.io ครั้งแรก -------
+

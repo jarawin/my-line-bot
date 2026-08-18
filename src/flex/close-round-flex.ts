@@ -313,8 +313,8 @@ export function generateCloseRoundFlex(
 ): CloseRoundFlexResult {
     // Runtime compact mode — rfc=1/rfc=0 toggles without restart
     const compact = SystemState.roundCompact;
-    const ROUND_ROWS_PER_BUBBLE = compact ? 27 : 28; // perfect is 27 : 15
-    const ROUND_BUBBLES_PER_MSG = compact ? 12 : 1; // perfect is 12 : 3
+    const ROUND_ROWS_PER_BUBBLE = compact ? 27 : 27; // perfect is 27 : 15 : 28
+    const ROUND_BUBBLES_PER_MSG = compact ? 12 : 1; // perfect is 12 : 3 : 1
     const ROUND_MAX_MESSAGES    = compact ? 4  : 4;
 
     // ── Compute per-user net P&L ─────────────────────────────────────────
