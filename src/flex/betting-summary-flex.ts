@@ -1,6 +1,6 @@
 import type { LineMessage, UserState } from '../types';
 import { assetUrl } from '../utils/asset-url';
-import { createPager } from './paginator';
+import { createPager, groupPagesIntoMessages } from './paginator';
 import { SystemState } from '../store/game-state';
 
 // Capacity: compact 26×12×4=1248 users | normal 15×3×4=180 users
@@ -137,18 +137,16 @@ function pagesToMessages(
     altText: string,
     bubblesPerMsg: number,
     maxMessages: number,
+    stackMode: boolean,
 ): LineMessage[] {
-    if (pages.length <= 1) {
-        return [{ type: 'flex', altText, contents: buildBubble(pages[0] ?? [], footer) }];
-    }
-    const messages: LineMessage[] = [];
-    for (let start = 0; start < pages.length && messages.length < maxMessages; start += bubblesPerMsg) {
-        const chunk = pages.slice(start, start + bubblesPerMsg);
-        const bubbles = chunk.map(pageRows => buildBubble(pageRows, footer));
-        const contents = bubbles.length === 1 ? bubbles[0] : { type: 'carousel', contents: bubbles };
-        messages.push({ type: 'flex', altText, contents });
-    }
-    return messages;
+    return groupPagesIntoMessages(
+        pages,
+        (rows) => buildBubble(rows, footer),
+        altText,
+        bubblesPerMsg,
+        maxMessages,
+        stackMode,
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -162,11 +160,21 @@ export interface BettingSummaryFlexResult {
     totalNetPL: number;
 }
 
-export function generateBettingSummaryFlex(users: UserState[]): BettingSummaryFlexResult {
-    const compact = SystemState.sumCompact;
-    const ROWS_PER_BUBBLE = compact ? 26 : 15;
+export function generateBettingSummaryFlex(users: UserState[], compactOverride?: boolean, stackOverride?: boolean): BettingSummaryFlexResult {
+    const compact = compactOverride ?? SystemState.sumCompact;
+    const stackMode = stackOverride ?? SystemState.stackMode;
+    // High soft target — the byte-safety-net in paginator.ts is the real,
+    // accurate limiter now (checked on every row), so this just needs to be
+    // well above whatever actually fits in MAX_BUBBLE_BYTES.
+    const ROWS_PER_BUBBLE = 60;
     const BUBBLES_PER_MSG = compact ? 12 : 3;
-    const MAX_MESSAGES = 4;
+    // 5 = LINE's actual per-reply message cap. Safe to use in full here since
+    // this flex is never bundled with another message in the same reply
+    // (unlike close-odds/close-round, which ship an extra announcement bubble).
+    const MAX_MESSAGES = 5;
+    // In stack mode each bubble becomes its own message, so the real page
+    // budget is just MAX_MESSAGES — not MAX_MESSAGES × BUBBLES_PER_MSG.
+    const MAX_PAGES = stackMode ? MAX_MESSAGES : MAX_MESSAGES * BUBBLES_PER_MSG;
 
     let totalCredit = 0, totalNetPL = 0;
     for (const u of users) {
@@ -278,7 +286,7 @@ export function generateBettingSummaryFlex(users: UserState[]): BettingSummaryFl
 
     const pager = createPager(
         ROWS_PER_BUBBLE,
-        MAX_MESSAGES * BUBBLES_PER_MSG,
+        MAX_PAGES,
         initRows,
         0,
         makeContHdr,
@@ -295,6 +303,13 @@ export function generateBettingSummaryFlex(users: UserState[]): BettingSummaryFl
         pager.push({ type: 'image', url: NODATA_IMAGE_URL, align: 'center', size: 'lg', margin: 'md' });
     }
 
-    const flexes = pagesToMessages(pager.pages, footer, altText, BUBBLES_PER_MSG, MAX_MESSAGES);
+    // Even byte-safe pagination ran out of pages — fall back to compact rows,
+    // which fit far more per page. Force carousel too: stack mode's 1-bubble-
+    // per-message cap is exactly what's constraining capacity here.
+    if (pager.wasTruncated && !compact) {
+        return generateBettingSummaryFlex(users, true, false);
+    }
+
+    const flexes = pagesToMessages(pager.pages, footer, altText, BUBBLES_PER_MSG, MAX_MESSAGES, stackMode);
     return { flexes, bettingUsers: count, totalCredit, totalNetPL };
 }

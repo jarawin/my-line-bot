@@ -41,6 +41,7 @@ interface SystemStateType {
     sumCompact: boolean;
     mentionAll: boolean;
     welcomeEnabled: boolean;
+    stackMode: boolean;     // true = flex หลายหน้าเรียงแนวตั้งทีละ message แทน carousel ปัดซ้าย-ขวา
     xcap: number;           // ยอดเสียสูงสุดที่รับได้ต่อราคา (0 = ไม่จำกัด)
     defMaxBet: number;      // default สูงสุดต่อไม้
     defMinBet: number;      // default ขั้นต่ำต่อไม้
@@ -75,6 +76,7 @@ export const SystemState: SystemStateType = {
     sumCompact: false,
     mentionAll: true,
     welcomeEnabled: true,
+    stackMode: false,
     xcap: 0,
     defMaxBet: 20000,
     defMinBet: 20,

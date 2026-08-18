@@ -7,7 +7,7 @@ import { manageCredit, setRole, cmdUserInfo } from '../commands/user';
 import { cmdUserList, cmdBettingBoard, cmdListAdmins, cmdHelp, cmdHowToPlay } from '../commands/info';
 import { cmdStats, cmdTx, cmdExportTx, cmdActiveCredit, cmdExportAc, cmdAllUsers, cmdExportAllUsers, cmdExportBetting, cmdBettingSummary, cmdExportSum, cmdFlexTestBetHistory, cmdFlexTestTx, cmdFlexTestCloseOdds, cmdFlexTestCloseRound, cmdFlexTestActiveCredit, cmdFlexTestBettingSummary } from '../commands/stats';
 import { cmdBankBetting, cmdBankCarousel, cmdBankHelp, cmdAddBank, cmdShowBank, cmdManageBank, cmdSetAdminLink } from '../commands/account';
-import { cmdSetOddsCompact, cmdSetBetCompact, cmdSetTxCompact, cmdSetRoundCompact, cmdSetAcCompact, cmdSetAuCompact, cmdSetSumCompact, cmdSetXCap, cmdSetDefMaxBet, cmdSetDefMinBet, cmdSetDefLim, cmdSetDefVig, cmdGetXCap, cmdGetDefMaxBet, cmdGetDefMinBet, cmdGetDefLim, cmdGetDefVig, cmdCompactPanel, cmdSettingsPanel, cmdGetRisk, cmdSetRisk, cmdGetDelay, cmdSetDelay, cmdGetMentionAll, cmdSetMentionAll, cmdGetWelcome, cmdSetWelcome } from '../commands/setup';
+import { cmdSetOddsCompact, cmdSetBetCompact, cmdSetTxCompact, cmdSetRoundCompact, cmdSetAcCompact, cmdSetAuCompact, cmdSetSumCompact, cmdSetXCap, cmdSetDefMaxBet, cmdSetDefMinBet, cmdSetDefLim, cmdSetDefVig, cmdGetXCap, cmdGetDefMaxBet, cmdGetDefMinBet, cmdGetDefLim, cmdGetDefVig, cmdCompactPanel, cmdSettingsPanel, cmdGetRisk, cmdSetRisk, cmdGetDelay, cmdSetDelay, cmdGetMentionAll, cmdSetMentionAll, cmdGetWelcome, cmdSetWelcome, cmdGetStack, cmdSetStack } from '../commands/setup';
 import { ReplyBuilder } from '../utils/response';
 import { generateCreditFlex } from '../flex/credit-flex';
 import { fetchAndSaveLineProfile, forceSyncLineProfile } from '../platform/line-profile';
@@ -412,6 +412,8 @@ const commands: CommandDef[] = [
     { pattern: /^all=([01])$/i, allowedRoles: PRIVILEGED, allowedGroups: ["BACKOFFICE"], handler: ctx => cmdSetMentionAll(ctx.match[1] === '1') },
     { pattern: /^welcome$/i, allowedRoles: PRIVILEGED, allowedGroups: ["BACKOFFICE"], handler: () => cmdGetWelcome() },
     { pattern: /^welcome=([01])$/i, allowedRoles: PRIVILEGED, allowedGroups: ["BACKOFFICE"], handler: ctx => cmdSetWelcome(ctx.match[1] === '1') },
+    { pattern: /^stack$/i, allowedRoles: PRIVILEGED, allowedGroups: ["BACKOFFICE"], handler: () => cmdGetStack() },
+    { pattern: /^stack=([01])$/i, allowedRoles: PRIVILEGED, allowedGroups: ["BACKOFFICE"], handler: ctx => cmdSetStack(ctx.match[1] === '1') },
     { pattern: /^xcap$/i, allowedRoles: PRIVILEGED, allowedGroups: ["BACKOFFICE"], handler: () => cmdGetXCap() },
     { pattern: /^maxbet$/i, allowedRoles: PRIVILEGED, allowedGroups: ["BACKOFFICE"], handler: () => cmdGetDefMaxBet() },
     { pattern: /^minbet$/i, allowedRoles: PRIVILEGED, allowedGroups: ["BACKOFFICE"], handler: () => cmdGetDefMinBet() },

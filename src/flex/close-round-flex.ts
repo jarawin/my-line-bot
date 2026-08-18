@@ -1,6 +1,6 @@
 import type { Bet, LineMessage, UserState } from '../types';
 import { assetUrl } from '../utils/asset-url';
-import { createPager } from './paginator';
+import { createPager, groupPagesIntoMessages } from './paginator';
 import { SystemState } from '../store/game-state';
 
 // Capacity: compact 27×12×4=1296 users | normal 15×3×4=180 users
@@ -138,18 +138,16 @@ function closeRoundPagesToMessages(
     altText: string,
     bubblesPerMsg: number,
     maxMessages: number,
+    stackMode: boolean,
 ): LineMessage[] {
-    if (pages.length <= 1) {
-        return [{ type: 'flex', altText, contents: buildCloseRoundBubble(pages[0] ?? [], footer) }];
-    }
-    const messages: LineMessage[] = [];
-    for (let start = 0; start < pages.length && messages.length < maxMessages; start += bubblesPerMsg) {
-        const chunk = pages.slice(start, start + bubblesPerMsg);
-        const bubbles = chunk.map(pageRows => buildCloseRoundBubble(pageRows, footer));
-        const contents = bubbles.length === 1 ? bubbles[0] : { type: 'carousel', contents: bubbles };
-        messages.push({ type: 'flex', altText, contents });
-    }
-    return messages;
+    return groupPagesIntoMessages(
+        pages,
+        (rows) => buildCloseRoundBubble(rows, footer),
+        altText,
+        bubblesPerMsg,
+        maxMessages,
+        stackMode,
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -310,12 +308,22 @@ export function generateCloseRoundFlex(
     winner?: 'RED' | 'BLUE' | 'DRAW',
     isCancelled: boolean = false,
     hideFooter: boolean = false,
+    compactOverride?: boolean,
+    stackOverride?: boolean,
 ): CloseRoundFlexResult {
     // Runtime compact mode — rfc=1/rfc=0 toggles without restart
-    const compact = SystemState.roundCompact;
-    const ROUND_ROWS_PER_BUBBLE = compact ? 27 : 27; // perfect is 27 : 15 : 28
-    const ROUND_BUBBLES_PER_MSG = compact ? 12 : 1; // perfect is 12 : 3 : 1
+    const compact = compactOverride ?? SystemState.roundCompact;
+    const stackMode = stackOverride ?? SystemState.stackMode;
+    // High soft target — the byte-safety-net in paginator.ts is the real,
+    // accurate limiter now (checked on every row), so this just needs to be
+    // well above whatever actually fits in MAX_BUBBLE_BYTES.
+    const ROUND_ROWS_PER_BUBBLE = 60;
+    const ROUND_BUBBLES_PER_MSG = compact ? 12 : 3; // perfect is 12 : 3 : 1
     const ROUND_MAX_MESSAGES    = compact ? 4  : 4;
+    // In stack mode each bubble becomes its own message, so the real page
+    // budget is just maxMessages — not maxMessages × bubblesPerMsg (carousel
+    // packing assumption).
+    const ROUND_MAX_PAGES = stackMode ? ROUND_MAX_MESSAGES : ROUND_MAX_MESSAGES * ROUND_BUBBLES_PER_MSG;
 
     // ── Compute per-user net P&L ─────────────────────────────────────────
     let userOrder: string[] = [];
@@ -450,7 +458,7 @@ export function generateCloseRoundFlex(
 
     const pager = createPager(
         ROUND_ROWS_PER_BUBBLE,
-        ROUND_MAX_MESSAGES * ROUND_BUBBLES_PER_MSG,
+        ROUND_MAX_PAGES,
         initRows,
         0,
         makeContHdr,
@@ -471,7 +479,14 @@ export function generateCloseRoundFlex(
         pager.push({ type: 'image', url: NODATA_IMAGE_URL, align: 'center', size: 'lg', margin: 'md' });
     }
 
-    const flexes = closeRoundPagesToMessages(pager.pages, hideFooter ? null : footer, altText, ROUND_BUBBLES_PER_MSG, ROUND_MAX_MESSAGES);
+    // Even byte-safe pagination ran out of pages — fall back to compact rows,
+    // which fit far more per page. Force carousel too: stack mode's 1-bubble-
+    // per-message cap is exactly what's constraining capacity here.
+    if (pager.wasTruncated && !compact) {
+        return generateCloseRoundFlex(roundId, activeBets, users, isOpen, winner, isCancelled, hideFooter, true, false);
+    }
+
+    const flexes = closeRoundPagesToMessages(pager.pages, hideFooter ? null : footer, altText, ROUND_BUBBLES_PER_MSG, ROUND_MAX_MESSAGES, stackMode);
 
     return { flexes, houseRedNet, houseBlueNet, userNets, userOrder };
 }

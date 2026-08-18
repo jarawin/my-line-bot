@@ -202,6 +202,18 @@ export function cmdSetWelcome(enable: boolean): CommandResult {
     return ReplyBuilder.create().text(label).build();
 }
 
+export function cmdGetStack(): CommandResult {
+    const status = SystemState.stackMode ? '📶 เปิด (แนวตั้งล้วน ไม่ปัด carousel)' : '🔀 ปิด (carousel ปัดซ้าย-ขวาตามปกติ)';
+    return ReplyBuilder.create().text(`stack: ${status}`).build();
+}
+
+export function cmdSetStack(enable: boolean): CommandResult {
+    SystemState.stackMode = enable;
+    saveSystemConfig('stack_mode', enable ? '1' : '0');
+    const label = enable ? '✅ เปิดโหมด stack (flex แนวตั้งล้วน) แล้ว' : '✅ ปิดโหมด stack แล้ว (กลับไปใช้ carousel)';
+    return ReplyBuilder.create().text(label).build();
+}
+
 export function cmdSetAcCompact(enable: boolean): CommandResult {
     SystemState.acCompact = enable;
     saveSystemConfig('ac_compact', enable ? '1' : '0');
@@ -245,6 +257,7 @@ export function cmdSettingsPanel(): CommandResult {
         riskThreshold:  SystemState.riskThreshold,
         betDelayMs:     SystemState.betDelayMs,
         welcomeEnabled: SystemState.welcomeEnabled,
+        stackMode:      SystemState.stackMode,
     });
     return ReplyBuilder.create().flex(bubble, '⚙️ Settings').build();
 }

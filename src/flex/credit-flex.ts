@@ -201,9 +201,8 @@ function buildTxPages(
     existingRowCount: number,  // rows already on page 0 before this section
     compact: boolean,
     rowsPerBubble: number,
-    bubblesPerMsg: number,
-    maxMessages: number,
-): unknown[][] {
+    maxPages: number,
+): { pages: unknown[][]; truncated: boolean } {
     const sep = { type: 'separator' };
     const mkHdr = (cont: boolean): unknown => ({
         type: 'text', size: 'xs', color: '#AAAAAA',
@@ -218,7 +217,7 @@ function buildTxPages(
 
     const pager = createPager(
         rowsPerBubble,
-        maxMessages * bubblesPerMsg,
+        maxPages,
         initRows,
         existingRowCount,
         makeContHdr,
@@ -244,7 +243,7 @@ function buildTxPages(
             : txRow(fmtTimeSec(tx.created_at), label, labelSize, fmtSign(tx.amount), color, `= ${fmtNum(balances[i]!)}`));
     }
 
-    return pager.pages;
+    return { pages: pager.pages, truncated: pager.wasTruncated };
 }
 
 // ---------------------------------------------------------------------------
@@ -263,9 +262,8 @@ function buildSettledPages(
     hasExistingRows: boolean,
     compact: boolean,
     rowsPerBubble: number,
-    bubblesPerMsg: number,
-    maxMessages: number,
-): unknown[][] {
+    maxPages: number,
+): { pages: unknown[][]; truncated: boolean } {
     const sep = { type: 'separator' };
     const mkHdr = (cont: boolean): unknown => ({
         type: 'text', size: 'xs', color: '#AAAAAA',
@@ -280,7 +278,7 @@ function buildSettledPages(
 
     const pager = createPager(
         rowsPerBubble,
-        maxMessages * bubblesPerMsg,
+        maxPages,
         initRows,
         existingRowCount,
         makeContHdr,
@@ -323,7 +321,7 @@ function buildSettledPages(
             { type: 'text', size: 'xs', color: '#AAAAAA', text: '... (ข้อมูลถูกตัดเนื่องจากมีมากเกินไป)' },
         );
     }
-    return pager.pages;
+    return { pages: pager.pages, truncated: truncated || pager.wasTruncated };
 }
 
 // ---------------------------------------------------------------------------
@@ -338,10 +336,13 @@ export interface CreditFlexInput {
     allTransactions?: boolean;
     showWelcome?: boolean;
     showEmptyTxNotice?: boolean;
+    txCompactOverride?: boolean;
+    betCompactOverride?: boolean;
+    stackOverride?: boolean;
 }
 
 export function generateCreditFlex(input: CreditFlexInput): LineMessage[] {
-    const { user, transactions, currentRound, settledRound, allTransactions = false, showWelcome = false, showEmptyTxNotice = false } = input;
+    const { user, transactions, currentRound, settledRound, allTransactions = false, showWelcome = false, showEmptyTxNotice = false, txCompactOverride, betCompactOverride, stackOverride } = input;
 
     const isPrivileged = user.role === 'ADMIN' || user.role === 'MASTER';
 
@@ -473,24 +474,35 @@ export function generateCreditFlex(input: CreditFlexInput): LineMessage[] {
     }
 
     // Runtime compact flags — toggled without restart
-    const txCompact = SystemState.txCompact;
-    // TX capacity: compact 40×4×5=800 rows | normal 22×3×5=330 rows
-    const TX_ROWS_PER_BUBBLE = txCompact ? 31 : 22;
+    const txCompact = txCompactOverride ?? SystemState.txCompact;
+    const stackMode = stackOverride ?? SystemState.stackMode;
+    // High soft target — the byte-safety-net in paginator.ts is the real,
+    // accurate limiter now (checked on every row), so this just needs to be
+    // well above whatever actually fits in MAX_BUBBLE_BYTES.
+    const TX_ROWS_PER_BUBBLE = 80;
     const TX_BUBBLES_PER_MSG = txCompact ? 12 : 3;
     const TX_MAX_MESSAGES = txCompact ? 5 : 5;
+    // In stack mode each bubble becomes its own message, so the real page
+    // budget is just TX_MAX_MESSAGES — not TX_MAX_MESSAGES × TX_BUBBLES_PER_MSG.
+    const TX_MAX_PAGES = stackMode ? TX_MAX_MESSAGES : TX_MAX_MESSAGES * TX_BUBBLES_PER_MSG;
 
-    const compact = SystemState.betCompact;
-    // BET capacity: compact 20×12×5=1200 rows | normal 25×4×5=500 rows
-    const BET_ROWS_PER_BUBBLE = compact ? 20 : 25;
+    const compact = betCompactOverride ?? SystemState.betCompact;
+    // High soft target — the byte-safety-net in paginator.ts is the real,
+    // accurate limiter now (checked on every row), so this just needs to be
+    // well above whatever actually fits in MAX_BUBBLE_BYTES.
+    const BET_ROWS_PER_BUBBLE = 60;
     const BET_BUBBLES_PER_MSG = compact ? 12 : 4;
     const BET_MAX_MESSAGES = compact ? 5 : 5;
+    const BET_MAX_PAGES = stackMode ? BET_MAX_MESSAGES : BET_MAX_MESSAGES * BET_BUBBLES_PER_MSG;
 
     // ── Transaction pages ──────────────────────────────────────────────────
     const txs = allTransactions ? [...transactions].reverse() : [...transactions].reverse().slice(0, 10);
     const txHeaderLabel = allTransactions ? '[ทั้งหมด]' : `[${txs.length} รายการล่าสุด]`;
-    const txPages: unknown[][] | null = txs.length > 0
-        ? buildTxPages(txs, txHeaderLabel, user, 0, txCompact, TX_ROWS_PER_BUBBLE, TX_BUBBLES_PER_MSG, TX_MAX_MESSAGES)
+    const txResult = txs.length > 0
+        ? buildTxPages(txs, txHeaderLabel, user, 0, txCompact, TX_ROWS_PER_BUBBLE, TX_MAX_PAGES)
         : null;
+    const txPages: unknown[][] | null = txResult?.pages ?? null;
+    const txTruncated = txResult?.truncated ?? false;
 
     // ── Body rows — current round pending bets ────────────────────────────
     const bodyRows: unknown[] = [];
@@ -549,6 +561,7 @@ export function generateCreditFlex(input: CreditFlexInput): LineMessage[] {
 
     // Settled round — paginate
     let settledPages: unknown[][] | null = null;
+    let settledTruncated = false;
     let settledResult: BettingRound['result'] | undefined;
     let settledWinnerColor = '#888888';
     let settledRedColColor = '#CCCCCC';
@@ -564,14 +577,28 @@ export function generateCreditFlex(input: CreditFlexInput): LineMessage[] {
             settledRedColColor = settledResult === 'RED' ? settledWinnerColor : '#CCCCCC';
             settledBlueColColor = settledResult === 'BLUE' ? settledWinnerColor : '#CCCCCC';
             const txPage0Count = txPages?.[0]?.length ?? 0;
-            settledPages = buildSettledPages(
+            const settled = buildSettledPages(
                 settledUserBets, settledRound, txPage0Count,
                 resultLabel, settledWinnerColor,
                 settledRedColColor, settledBlueColColor,
                 txPage0Count > 0,
-                compact, BET_ROWS_PER_BUBBLE, BET_BUBBLES_PER_MSG, BET_MAX_MESSAGES,
+                compact, BET_ROWS_PER_BUBBLE, BET_MAX_PAGES,
             );
+            settledPages = settled.pages;
+            settledTruncated = settled.truncated;
         }
+    }
+
+    // Even byte-safe pagination ran out of pages — fall back to compact rows,
+    // which fit far more per page. Force carousel too: stack mode's 1-bubble-
+    // per-message cap is exactly what's constraining capacity here.
+    if ((txTruncated && !txCompact) || (settledTruncated && !compact)) {
+        return generateCreditFlex({
+            ...input,
+            txCompactOverride: txTruncated ? true : txCompactOverride,
+            betCompactOverride: settledTruncated ? true : betCompactOverride,
+            stackOverride: false,
+        });
     }
 
     // ── Footer ────────────────────────────────────────────────────────────
@@ -664,12 +691,12 @@ export function generateCreditFlex(input: CreditFlexInput): LineMessage[] {
     // ── Build output ──────────────────────────────────────────────────────
     if (settledPages !== null) {
         // Settled bet history: TX page 0 rows as existingRows before settled pages
-        return pagesToMessages(settledPages, header, txPages?.[0] ?? [], footer, altText, BET_BUBBLES_PER_MSG, BET_MAX_MESSAGES);
+        return pagesToMessages(settledPages, header, txPages?.[0] ?? [], footer, altText, BET_BUBBLES_PER_MSG, BET_MAX_MESSAGES, stackMode);
     } else if (txPages !== null) {
         // TX mode (current round bets already appended to txPages above)
-        return pagesToMessages(txPages, header, [], footer, altText, TX_BUBBLES_PER_MSG, TX_MAX_MESSAGES);
+        return pagesToMessages(txPages, header, [], footer, altText, TX_BUBBLES_PER_MSG, TX_MAX_MESSAGES, stackMode);
     } else {
         // Current round bets only (no TX, no settled)
-        return pagesToMessages([[]], header, bodyRows, footer, altText, TX_BUBBLES_PER_MSG, TX_MAX_MESSAGES);
+        return pagesToMessages([[]], header, bodyRows, footer, altText, TX_BUBBLES_PER_MSG, TX_MAX_MESSAGES, stackMode);
     }
 }

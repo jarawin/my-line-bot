@@ -8,6 +8,7 @@ export interface SettingsState {
     riskThreshold: number;
     betDelayMs: number;
     welcomeEnabled: boolean;
+    stackMode: boolean;
 }
 
 function valueRow(label: string, value: string, copyText: string) {
@@ -69,6 +70,7 @@ export function generateSettingsFlex(s: SettingsState): unknown {
         { label: 'Risk Alert', value: riskLabel, copy: 'risk=' },
         { label: 'Bet Delay', value: `${s.betDelayMs.toLocaleString('en-US')} ms`, copy: 'delay=' },
         { label: 'Welcome', value: s.welcomeEnabled ? '🔔 เปิด' : '🔕 ปิด', copy: 'welcome=' },
+        { label: 'Stack Mode', value: s.stackMode ? '📶 เปิด' : '🔀 ปิด', copy: 'stack=' },
         { label: 'Admin Link', value: linkLabel, copy: 'al=' },
     ];
 

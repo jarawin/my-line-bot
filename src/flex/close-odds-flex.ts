@@ -1,6 +1,6 @@
 import type { Bet, LineMessage, UserState } from '../types';
 import { assetUrl } from '../utils/asset-url';
-import { createPager } from './paginator';
+import { createPager, groupPagesIntoMessages } from './paginator';
 import { SystemState } from '../store/game-state';
 
 // Capacity: compact 30×4×5 = 560 users | normal 15×3×4 = 156 users
@@ -220,18 +220,15 @@ function buildCloseOddsBubble(bodyRows: unknown[], footer: unknown): unknown {
     };
 }
 
-function closeOddsPagesToMessages(pages: unknown[][], footer: unknown, altText: string, bubblesPerMsg: number, maxMessages: number): LineMessage[] {
-    if (pages.length <= 1) {
-        return [{ type: 'flex', altText, contents: buildCloseOddsBubble(pages[0] ?? [], footer) }];
-    }
-    const messages: LineMessage[] = [];
-    for (let start = 0; start < pages.length && messages.length < maxMessages; start += bubblesPerMsg) {
-        const chunk = pages.slice(start, start + bubblesPerMsg);
-        const bubbles = chunk.map(pageRows => buildCloseOddsBubble(pageRows, footer));
-        const contents = bubbles.length === 1 ? bubbles[0] : { type: 'carousel', contents: bubbles };
-        messages.push({ type: 'flex', altText, contents });
-    }
-    return messages;
+function closeOddsPagesToMessages(pages: unknown[][], footer: unknown, altText: string, bubblesPerMsg: number, maxMessages: number, stackMode: boolean): LineMessage[] {
+    return groupPagesIntoMessages(
+        pages,
+        (rows) => buildCloseOddsBubble(rows, footer),
+        altText,
+        bubblesPerMsg,
+        maxMessages,
+        stackMode,
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -246,12 +243,24 @@ export function generateCloseOddsFlex(
     betsForOdds: Bet[],
     users: Map<string, UserState>,
     isCancelled = false,
+    compactOverride?: boolean,
+    stackOverride?: boolean,
 ): LineMessage[] {
     // Runtime compact mode — read from SystemState so ofc=1/ofc=0 takes effect without restart
-    const compact = SystemState.oddsCompact;
-    const CLOSE_ROWS_PER_BUBBLE = compact ? 27 : 27; // perfect is 27 : 15 : 28
-    const CLOSE_BUBBLES_PER_MSG = compact ? 12 : 1; // perfect is 12 : 3 : 1
+    const compact = compactOverride ?? SystemState.oddsCompact;
+    const stackMode = stackOverride ?? SystemState.stackMode;
+    // High soft target — the byte-safety-net in paginator.ts (push()) is the
+    // real, accurate limiter now (checked on every row regardless), so this
+    // just needs to be well above whatever actually fits in MAX_BUBBLE_BYTES;
+    // it no longer needs the old trial-and-error tuning.
+    const CLOSE_ROWS_PER_BUBBLE = 60;
+    const CLOSE_BUBBLES_PER_MSG = compact ? 12 : 3; // perfect is 12 : 3 : 1
     const CLOSE_MAX_MESSAGES = compact ? 4 : 4;
+    // In stack mode each bubble becomes its own message (1 bubble/msg), so the
+    // real page budget is just maxMessages — not maxMessages × bubblesPerMsg,
+    // which assumes carousel packing. Getting this wrong means the pager happily
+    // fills pages that stack-mode output later silently drops.
+    const CLOSE_MAX_PAGES = stackMode ? CLOSE_MAX_MESSAGES : CLOSE_MAX_MESSAGES * CLOSE_BUBBLES_PER_MSG;
 
     // Accumulate per-user red/blue totals (preserve order of first appearance)
     const userOrder: string[] = [];
@@ -317,7 +326,7 @@ export function generateCloseOddsFlex(
     // ── Paginate user rows ────────────────────────────────────────────────
     const pager = createPager(
         CLOSE_ROWS_PER_BUBBLE,
-        CLOSE_MAX_MESSAGES * CLOSE_BUBBLES_PER_MSG,
+        CLOSE_MAX_PAGES,
         [mkHeaderRow(false), separator],
         0,
         () => [mkHeaderRow(true), separator],
@@ -338,6 +347,14 @@ export function generateCloseOddsFlex(
         pager.push({ type: 'image', url: NODATA_IMAGE_URL, align: 'center', size: 'lg', margin: 'md' });
     }
 
-    return closeOddsPagesToMessages(pager.pages, footer, altText, CLOSE_BUBBLES_PER_MSG, CLOSE_MAX_MESSAGES);
+    // Even byte-safe pagination ran out of pages — fall back to compact rows,
+    // which fit far more per page. Force carousel too: stack mode's 1-bubble-
+    // per-message cap is exactly what's constraining capacity here, so keeping
+    // stack on would defeat the point of falling back at all.
+    if (pager.wasTruncated && !compact) {
+        return generateCloseOddsFlex(roundId, oddsNum, oddsText, isOpen, betsForOdds, users, isCancelled, true, false);
+    }
+
+    return closeOddsPagesToMessages(pager.pages, footer, altText, CLOSE_BUBBLES_PER_MSG, CLOSE_MAX_MESSAGES, stackMode);
 }
 
