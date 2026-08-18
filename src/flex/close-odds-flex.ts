@@ -249,8 +249,8 @@ export function generateCloseOddsFlex(
 ): LineMessage[] {
     // Runtime compact mode — read from SystemState so ofc=1/ofc=0 takes effect without restart
     const compact = SystemState.oddsCompact;
-    const CLOSE_ROWS_PER_BUBBLE = compact ? 27 : 15;
-    const CLOSE_BUBBLES_PER_MSG = compact ? 12 : 3;
+    const CLOSE_ROWS_PER_BUBBLE = compact ? 27 : 28; // perfect is 27 : 15;
+    const CLOSE_BUBBLES_PER_MSG = compact ? 12 : 1; // perfect is 12 : 3
     const CLOSE_MAX_MESSAGES = compact ? 4 : 4;
 
     // Accumulate per-user red/blue totals (preserve order of first appearance)
