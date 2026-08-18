@@ -33,6 +33,9 @@ export function generateOddsFlex(odds: BettingOdds, roundId: number, oddsN: numb
             { type: 'span', text: winText ?? f(winRatio) },
         );
 
+        // รอง side: no background fill — the color goes on the text instead
+        const isRong = label === 'รอง';
+
         return {
             type: 'box',
             layout: 'vertical',
@@ -42,12 +45,12 @@ export function generateOddsFlex(odds: BettingOdds, roundId: number, oddsN: numb
                     weight: 'bold',
                     size: 'xl',
                     margin: 'md',
-                    color: '#FFFFFF',
+                    color: isRong ? bgColor : '#FFFFFF',
                     align: 'center',
                     contents: textContents,
                 },
             ],
-            backgroundColor: bgColor,
+            ...(isRong ? {} : { backgroundColor: bgColor }),
             paddingBottom: 'xl',
             cornerRadius: 'md',
             paddingTop: 'md',

@@ -238,6 +238,7 @@ export function openOdds(text: string): CommandResult {
     const replyText = replyLines.join('\n');
 
     const flexContent = generateOddsFlex(newOdds, round.id, n).contents;
+    // console.log(JSON.stringify(flexContent, null, 2));
 
     const oddsText = oddsToText(newOdds);
     const notifyOddsText = newOdds.fixedOddsKey

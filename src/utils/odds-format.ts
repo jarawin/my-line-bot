@@ -109,7 +109,7 @@ export function parseOddsCommand(text: string): ParsedOddsCommand {
         if (INT_RE.test(parts[2]!) && (p2 >= 100 || p2 === 0)) {
             const commandPrefix2 = parts.slice(0, 2).join('/');
             const fixedConfig2 = getFixedOdds(commandPrefix2);
-            if (fixedConfig2 && fixedConfig2.redLossRatio !== undefined) {
+            if (fixedConfig2 && (fixedConfig2.redLossRatio !== undefined || fixedConfig2.blueLossRatio !== undefined)) {
                 const maxBet2 = p2 > 0 ? Math.round(p2) : SystemState.defMaxBet;
                 if (maxBet2 < 1 || maxBet2 > 1_000_000) throw new Error('⛔ Max ต้องอยู่ระหว่าง 1-1,000,000');
                 const limitRaw2 = parts[3] ?? '';
@@ -129,7 +129,7 @@ export function parseOddsCommand(text: string): ParsedOddsCommand {
                     minBet: minBet2,
                     vig: 0,
                     fixedOddsKey: commandPrefix2,
-                    fixedRedLossRatio: fixedConfig2.redLossRatio,
+                    fixedRedLossRatio: fixedConfig2.redLossRatio ?? 0,
                     fixedRedWinRatio: fixedConfig2.redWinRatio ?? 0,
                     fixedBlueLossRatio: fixedConfig2.blueLossRatio ?? 0,
                     fixedBlueWinRatio: fixedConfig2.blueWinRatio ?? 0,
@@ -141,7 +141,7 @@ export function parseOddsCommand(text: string): ParsedOddsCommand {
     if (parts.length === 2) {
         const commandPrefix2 = parts.slice(0, 2).join('/');
         const fixedConfig2 = getFixedOdds(commandPrefix2);
-        if (fixedConfig2 && fixedConfig2.redLossRatio !== undefined) {
+        if (fixedConfig2 && (fixedConfig2.redLossRatio !== undefined || fixedConfig2.blueLossRatio !== undefined)) {
             return {
                 side: fixedConfig2.side,
                 isSingleSide: true,
@@ -150,7 +150,7 @@ export function parseOddsCommand(text: string): ParsedOddsCommand {
                 minBet: SystemState.defMinBet,
                 vig: 0,
                 fixedOddsKey: commandPrefix2,
-                fixedRedLossRatio: fixedConfig2.redLossRatio,
+                fixedRedLossRatio: fixedConfig2.redLossRatio ?? 0,
                 fixedRedWinRatio: fixedConfig2.redWinRatio ?? 0,
                 fixedBlueLossRatio: fixedConfig2.blueLossRatio ?? 0,
                 fixedBlueWinRatio: fixedConfig2.blueWinRatio ?? 0,
