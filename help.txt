@@ -20,3 +20,16 @@ npm run webhook
 # ตั้งค่ากลุ่มแจ้งเตือน
 # 1. ดึงเทเลแกรมบอทเข้ากลุ่ม
 # 2. ใช้คำสั่งตั้งค่าให้เราเป็นแอดมินคนแรกของเทเลแกรม "FM"
+
+# ------- ขั้นตอนอัพเดตขึ้น Fly.io -------
+
+# save ไปยัง git
+git add -A
+git commit -m ""
+
+# deploy ไปยัง fly.io
+```fly deploy --config bot_demo.toml -a my-line-bot-demo --ha=false```
+
+# ตรวจสอบผลลัพธ์
+fly status -a my-line-bot-demo
+fly logs -a my-line-bot-demo

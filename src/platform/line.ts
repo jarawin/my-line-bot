@@ -121,6 +121,8 @@ async function sendLineReply(
             body: JSON.stringify({ replyToken: ctx.replyToken, messages: lineMessages.slice(0, 5) }),
         });
 
+        console.log(`[LINE][REPLY] ${res.status} ${res.statusText} | msgs=[${lineMessages.slice(0, 5).map(m => m.type).join(', ')}]`);
+
         if (!res.ok) {
             const errorBody = await res.text();
             const msgTypes = lineMessages.slice(0, 5).map(m => m.type).join(', ');
