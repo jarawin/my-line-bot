@@ -89,7 +89,7 @@ export const FIXED_ODDS: Record<string, FixedOddsConfig> = {
         isSingleSide: false,
         redLossLabel: '15', redWinLabel: '1',
         redLossRatio: 100, redWinRatio: 100 / 15,
-        blueLossLabel: '3', blueWinLabel: '15',
+        blueLossLabel: '2', blueWinLabel: '10',
         blueLossRatio: 20, blueWinRatio: 100,
     },
     "ด/15": {
@@ -102,9 +102,9 @@ export const FIXED_ODDS: Record<string, FixedOddsConfig> = {
         side: 'ด',
         isSingleSide: false,
         redLossRatio: 100, redWinRatio: 10,
-        blueLossRatio: 20, blueWinRatio: 100,
+        blueLossRatio: 20, blueWinRatio: 50,
         redLossLabel: '10', redWinLabel: '1',
-        blueLossLabel: '2', blueWinLabel: '10',
+        blueLossLabel: '2', blueWinLabel: '5',
     },
     "ด/10": {
         side: 'ง',
@@ -175,7 +175,7 @@ export const FIXED_ODDS: Record<string, FixedOddsConfig> = {
         isSingleSide: false,
         blueLossLabel: '15', blueWinLabel: '1',
         blueLossRatio: 100, blueWinRatio: 100 / 15,
-        redLossLabel: '3', redWinLabel: '15',
+        redLossLabel: '2', redWinLabel: '10',
         redLossRatio: 20, redWinRatio: 100,
     },
     "ง/15": {
@@ -189,8 +189,8 @@ export const FIXED_ODDS: Record<string, FixedOddsConfig> = {
         isSingleSide: false,
         blueLossLabel: '10', blueWinLabel: '1',
         blueLossRatio: 100, blueWinRatio: 10,
-        redLossLabel: '2', redWinLabel: '10',
-        redLossRatio: 20, redWinRatio: 100,
+        redLossLabel: '2', redWinLabel: '5',
+        redLossRatio: 20, redWinRatio: 50,
     },
     "ง/10": {
         side: 'ง',

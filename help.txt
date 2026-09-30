@@ -29,6 +29,13 @@ git commit -m ""
 
 # deploy ไปยัง fly.io
 fly deploy --config bot_p1.toml -a bluebullbot-p1 --ha=false
+fly deploy --config bot_s1.toml -a bluebullbot-s1 --ha=false
+fly deploy --config bot_v1.toml -a bluebullbot-v1 --ha=false
+fly deploy --config bot_v2.toml -a bluebullbot-v2 --ha=false
+fly deploy --config bot_v3.toml -a bluebullbot-v3 --ha=false
+fly deploy --config bot_v5.toml -a bluebullbot-v5 --ha=false
+
+
 
 # ตรวจสอบผลลัพธ์
 fly status -a my-line-bot-demo
