@@ -6,6 +6,7 @@
   "scripts": {
     "start": "bun run src/index.ts",
     "dev": "bun --watch src/index.ts",
+    "dev:k1": "TENANT=k1 bun --watch src/index.ts",
     "webhook": "bun run scripts/setup-webhook.ts",
     "reset": "bun run scripts/reset.ts",
     "deploy": "bun run scripts/deploy-all.ts"

@@ -1,3 +1,5 @@
+import { FIXED_ODDS as K1_FIXED_ODDS } from './tenants/k1';
+
 export interface FixedOddsConfig {
     side: 'ด' | 'ง' | 'ส';
     isSingleSide: boolean;
@@ -102,9 +104,9 @@ export const FIXED_ODDS: Record<string, FixedOddsConfig> = {
         side: 'ด',
         isSingleSide: false,
         redLossRatio: 100, redWinRatio: 10,
-        blueLossRatio: 20, blueWinRatio: 50,
+        blueLossRatio: 25, blueWinRatio: 100,
         redLossLabel: '10', redWinLabel: '1',
-        blueLossLabel: '2', blueWinLabel: '5',
+        blueLossLabel: '2.5', blueWinLabel: '10',
     },
     "ด/10": {
         side: 'ง',
@@ -189,8 +191,8 @@ export const FIXED_ODDS: Record<string, FixedOddsConfig> = {
         isSingleSide: false,
         blueLossLabel: '10', blueWinLabel: '1',
         blueLossRatio: 100, blueWinRatio: 10,
-        redLossLabel: '2', redWinLabel: '5',
-        redLossRatio: 20, redWinRatio: 50,
+        redLossLabel: '2.5', redWinLabel: '10',
+        redLossRatio: 25, redWinRatio: 100,
     },
     "ง/10": {
         side: 'ง',
@@ -200,6 +202,17 @@ export const FIXED_ODDS: Record<string, FixedOddsConfig> = {
     },
 };
 
+// ─── ตารางราคาแยกตามลูกค้า (เลือกด้วย env TENANT ใน bot_*.toml หรือ .env) ───
+// ลูกค้าที่ไม่ได้อยู่ในรายการนี้จะใช้ FIXED_ODDS (default) ด้านบน
+const TENANT_FIXED_ODDS: Record<string, Record<string, FixedOddsConfig>> = {
+    k1: K1_FIXED_ODDS,
+};
+
+const TENANT = (process.env.TENANT ?? '').trim().toLowerCase();
+const ACTIVE_FIXED_ODDS = TENANT_FIXED_ODDS[TENANT] ?? FIXED_ODDS;
+
+console.log(`[fixed-odds] TENANT=${TENANT || '(none)'} → using ${TENANT_FIXED_ODDS[TENANT] ? TENANT : 'default'} table`);
+
 export function getFixedOdds(commandPrefix: string): FixedOddsConfig | null {
-    return FIXED_ODDS[commandPrefix] ?? null;
+    return ACTIVE_FIXED_ODDS[commandPrefix] ?? null;
 }
